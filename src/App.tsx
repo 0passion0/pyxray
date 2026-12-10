@@ -218,9 +218,14 @@ export default function App() {
               e.preventDefault();
               setSection('replay');
             }}
-            className="font-display text-lg font-bold tracking-tight text-zinc-50 whitespace-nowrap shrink-0"
+            className="flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-zinc-50 whitespace-nowrap shrink-0"
           >
-            pyxray
+            <img
+              src="/logo-mark.png"
+              alt="pyxray logo"
+              className="w-7 h-7 rounded-md shrink-0 ring-1 ring-white/10"
+            />
+            <span>pyxray</span>
           </a>
 
           <nav className="flex items-center gap-8 text-[13.5px] font-medium" aria-label="主导航">

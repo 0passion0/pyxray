@@ -1,101 +1,109 @@
 <div align="center">
 
+<img src="./docs/images/logo.png" alt="pyxray — Python X-Ray Toolkit" width="210" />
+
+<br />
+
 # pyxray
 
-**生产级 · 绝对无侵入 · 可时间轴回放的 Python 实时运行诊断与真实内存剖析平台**
+**Zero-intrusion, production-safe Python live runtime diagnostics, true memory forensics, and interactive timeline replay**
+
+<p>
+  <b>English</b> &nbsp;|&nbsp; <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
 [![License](https://img.shields.io/badge/License-Apache--2.0-22c55e.svg?style=flat-square)](./LICENSE)
 [![Python](https://img.shields.io/badge/Python-%E2%89%A5%203.10-3776ab.svg?style=flat-square&logo=python&logoColor=white)](./pyproject.toml)
-[![Sampling](https://img.shields.io/badge/Sampling-py--spy%20%2B%20%2Fproc-0ea5e9.svg?style=flat-square)](#%E7%94%9F%E4%BA%A7%E7%8E%AF%E5%A2%83%E6%9D%83%E9%99%90%E4%B8%8E%E5%AE%89%E5%85%A8%E6%9C%BA%E5%88%B6)
-[![Report](https://img.shields.io/badge/Report-Zero--CDN%20Single%20HTML-f59e0b.svg?style=flat-square)](#%E7%95%8C%E9%9D%A2%E4%B8%8E%E5%8A%9F%E8%83%BD%E9%A2%84%E8%A7%88)
-[![Frameworks](https://img.shields.io/badge/Frameworks-FastAPI%20%7C%20Django%20%7C%20Celery-10b981.svg?style=flat-square)](#%E7%9C%9F%E5%AE%9E%E7%94%9F%E4%BA%A7%E4%BD%BF%E7%94%A8%E6%83%85%E5%86%B5)
+[![Sampling](https://img.shields.io/badge/Sampling-py--spy%20%2B%20%2Fproc-0ea5e9.svg?style=flat-square)](#production-permissions--safety)
+[![Report](https://img.shields.io/badge/Report-Zero--CDN%20Single%20HTML-f59e0b.svg?style=flat-square)](#screenshots--visual-tour)
+[![Frameworks](https://img.shields.io/badge/Frameworks-FastAPI%20%7C%20Django%20%7C%20Celery-10b981.svg?style=flat-square)](#real-world-usage-scenarios)
 
 <p>
-  <a href="#%E7%95%8C%E9%9D%A2%E4%B8%8E%E5%8A%9F%E8%83%BD%E9%A2%84%E8%A7%88">界面预览</a> ·
-  <a href="#%E7%9C%9F%E5%AE%9E%E7%94%9F%E4%BA%A7%E4%BD%BF%E7%94%A8%E6%83%85%E5%86%B5">使用情况</a> ·
-  <a href="#%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B">快速开始</a> ·
-  <a href="#cli-%E5%91%BD%E4%BB%A4%E9%80%9F%E6%9F%A5">CLI 速查</a> ·
-  <a href="#%E7%B3%BB%E7%BB%9F%E6%9E%B6%E6%9E%84">系统架构</a> ·
-  <a href="#%E5%BC%80%E6%BA%90%E5%8D%8F%E8%AE%AE">开源协议</a>
+  <a href="#screenshots--visual-tour">Screenshots</a> ·
+  <a href="#real-world-usage-scenarios">Usage Scenarios</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#cli-reference">CLI Reference</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#license">License</a>
 </p>
 
 </div>
 
 ---
 
-线上 Python 服务（尤其是多进程架构的 **Django / Gunicorn / uWSGI** 与 **FastAPI / Uvicorn / ASGI**）出现接口偶发卡顿、事件循环阻塞或内存持续攀升时，往往难以在线复现，更不敢使用会暂停进程的 `gdb` 或侵入式探针。
+When production Python services—especially multi-process architectures like **Django / Gunicorn / uWSGI** and **FastAPI / Uvicorn / ASGI**—experience intermittent latency spikes, blocked event loops, lock contention, or creeping memory growth, reproducing them locally is hard, and attaching `gdb` or restarting with an invasive profiler is unacceptable.
 
-**`pyxray`** 基于外部无阻塞采样与 Linux 只读 `/proc` 采集，在**不中断、不重启、不修改一行业务代码**的前提下，实时记录最近 60 秒（可调）内的 `Master -> Worker -> Thread -> Call Stack` 执行轨迹与真实物理内存形态（PSS / USS / CoW），并一键导出**零 CDN、单文件可离线交互回放的 HTML 诊断报告**。
+**`pyxray`** observes live services externally via non-blocking sampling and read-only Linux `/proc` inspection—**without stopping, restarting, or modifying a single line of application code**. It maintains a rolling execution & memory window (default `60s`) across the full `Master → Worker → Thread → Call Stack` tree, analyzes true physical memory (**PSS / USS / CoW**), and exports a **zero-CDN, single-file interactive HTML replay report** you can open in any browser offline.
 
 <div align="center">
-  <img src="./docs/images/overview-swimlane.png" alt="pyxray 全局体检结论与 60s 多线程时间轴" width="96%" />
+  <img src="./docs/images/overview-swimlane.png" alt="pyxray overview diagnostics and 60s concurrent timeline" width="96%" />
   <br />
-  <sub>▲ <b>全局体检结论与 60s 并发时间轴</b> — 自动识别 FastAPI 事件循环同步阻塞、内存持续堆积、多进程 CoW 冗余与慢 SQL 热点</sub>
+  <sub>▲ <b>Automated Health Diagnostics & 60s Multi-Thread Swimlane</b> — Pinpoints FastAPI event-loop blocking, sustained memory accumulation, multi-worker CoW duplication, and slow ORM/SQL hotspots</sub>
 </div>
 
 ---
 
-## 界面与功能预览
+## Screenshots & Visual Tour
 
-导出的单文件 HTML 报告与 Web 工作台均提供完全一致的暗色高对比交互视图，支持任意时刻回放与钻取定位：
+Both the exported standalone HTML report and the local Web Diagnostics Studio share a high-contrast dark observability interface with millisecond-precision timeline scrubbing (`0.5x` / `1x` / `2x` / `5x`):
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <div align="center">
-        <img src="./docs/images/live-topology.png" alt="并发进程、线程与调用链实时拓扑图" />
+        <img src="./docs/images/live-topology.png" alt="Concurrent Process, Thread and Call-Stack Live Topology Graph" />
       </div>
-      <p><b>1. 并发进程 · 线程 · 调用链实时拓扑图</b><br />
-      直观呈现 <code>Master → P1 ══ 并发执行 ══ P2</code> 进程协作结构、各节点 CPU% / 真实内存 PSS / FD / TCP 指标、带等待/阻塞自环 <code>↻</code> 的线程状态及通俗中文「现在在干嘛」解读。</p>
+      <p><b>1. Concurrent Process · Thread · Call-Stack Topology</b><br />
+      Maps <code>Master → P1 ══ Concurrent ══ P2</code> execution across workers, displaying per-process CPU%, true PSS vs RSS, FD/TCP counts, branching thread nodes with wait/block self-loops (<code>↻</code>), plain-language live status narration, and active call chains.</p>
     </td>
     <td width="50%" valign="top">
       <div align="center">
-        <img src="./docs/images/stack-inspector.png" alt="进程-线程-调用栈分栏快照排查器" />
+        <img src="./docs/images/stack-inspector.png" alt="Process, Thread, and Call-Stack Split Inspector" />
       </div>
-      <p><b>2. 进程 → 线程 → 调用栈分栏实时快照</b><br />
-      按进程与线程筛选、关键字过滤（如 <code>requests</code> / <code>views.py</code> / <code>lock</code>），自动高亮业务代码与关键变化帧，并支持一键折叠/展开框架与底层标准库帧。</p>
+      <p><b>2. Process → Thread → Call-Stack Inspector</b><br />
+      Filter by active threads, business frames only, or keywords (<code>requests</code>, <code>views.py</code>, <code>lock</code>). Highlights frames that just changed at timestamp <code>T</code> while collapsing noisy stdlib/framework internals on demand.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <div align="center">
-        <img src="./docs/images/memory-forensics.png" alt="真实物理内存 PSS/USS/CoW 剖析与 60s 轨迹" />
+        <img src="./docs/images/memory-forensics.png" alt="True Memory Forensics PSS/USS/CoW and 60s Trajectory" />
       </div>
-      <p><b>3. 真实物理内存剖析与 60s 趋势识别</b><br />
-      自动剥离多进程共享页重复计算，精准区分<b>真实物理内存（PSS）</b>、<b>独占私有（USS）</b>与虚高叠加的<b>表观 RSS</b>；通过 60 秒轨迹识别单向堆积与瞬时峰值。</p>
+      <p><b>3. True Physical Memory Forensics (PSS / USS / CoW)</b><br />
+      Parses Linux <code>/proc/&lt;pid&gt;/smaps</code> to eliminate double-counted shared pages—separating <b>true physical memory (PSS)</b> and <b>private footprint (USS)</b> from inflated cumulative RSS, paired with 60-second leak vs. spike trajectory curves.</p>
     </td>
     <td width="50%" valign="top">
       <div align="center">
-        <img src="./docs/images/memory-consumers.png" alt="内存占用归因：重复定义 vs 内存堆积" />
+        <img src="./docs/images/memory-consumers.png" alt="Memory Attribution: Duplication vs Accumulation vs Native Libraries" />
       </div>
-      <p><b>4. 是什么在占用内存？（归因与 CoW 诊断）</b><br />
-      逐项定位「内存持续堆积」对应业务代码位置、「多 Worker 重复定义 / CoW 失效」体积、「Python 常驻堆 / Arena」、「原生 <code>.so</code> 扩展」与「线程栈 / FD / TCP 缓冲」。</p>
+      <p><b>4. What Is Consuming Memory? (Attribution Engine)</b><br />
+      Breaks down memory footprint into actionable categories: <b>Sustained Heap Accumulation</b> tied to specific functions, <b>Multi-Worker Duplicated Definitions (CoW Loss)</b>, <b>Python Arenas</b>, <b>Native <code>.so</code> Extensions</b>, and <b>Thread Stacks / IO Buffers</b>.</p>
     </td>
   </tr>
   <tr>
     <td colspan="2" valign="top">
       <div align="center">
-        <img src="./docs/images/flamegraph-hotspots.png" alt="60s 聚合调用栈火焰图与 Top 耗时函数" width="88%" />
+        <img src="./docs/images/flamegraph-hotspots.png" alt="60s Aggregated Flamegraph and Top Hotspots Table" width="88%" />
       </div>
-      <p align="center"><b>5. 60s 聚合调用栈火焰图与 Top 耗时热点排行</b> — 支持点击任意函数块缩放聚焦，并一键跳转至对应时刻的时间轴回放与调用栈详情。</p>
+      <p align="center"><b>5. 60s Aggregated Flamegraph & Top Hotspots</b> — Click any frame block to zoom in and jump directly to the exact snapshot on the timeline where the bottleneck occurred.</p>
     </td>
   </tr>
 </table>
 
 ---
 
-## 真实生产使用情况
+## Real-World Usage Scenarios
 
-### 场景一：上线前 / 排障前 3 秒完成环境体检与服务自动发现
+### 1. Pre-Flight Environment Check & Automatic Service Discovery
 
-在多进程服务器上常常分不清 Gunicorn / Uvicorn 谁是 Master、哪些是 Worker。先运行环境检测与服务发现：
+On multi-worker production hosts, figuring out which PID is the Gunicorn/Uvicorn Master versus Workers wastes critical triage time. Run discovery first:
 
 ```bash
 pyxray env-check
 pyxray list
 ```
 
-真实终端输出示例：
+Sample output from `pyxray env-check`:
 
 ```text
 === pyxray 采样环境体检 ===
@@ -110,138 +118,137 @@ pyxray list
      修复: pip install py-spy && py-spy --version
 ```
 
-`pyxray list` 会自动扫描本机 `systemd`、`supervisor` 与独立 Python 进程，自动归并同一进程树并识别框架类型（`FastAPI` / `Django` / `Celery` / `Python`）、Master PID、Worker 数量与启动命令。
+`pyxray list` automatically scans `systemd` units, `supervisor` programs/groups, and standalone Python processes, rebuilding process trees and detecting frameworks (`FastAPI`, `Django`, `Celery`, `Python`) with Master PID and Worker counts.
 
 ---
 
-### 场景二：排查 FastAPI / Uvicorn 接口毛刺与事件循环同步阻塞
+### 2. Hunting FastAPI / Uvicorn Event-Loop Blocking Spikes
 
-线上 FastAPI 接口 P99 突然飙升，怀疑异步协程中混入了同步 `requests`、阻塞数据库驱动或 `time.sleep`。直接按 **systemd 服务名** 无侵入采集 60 秒：
+When async endpoint P99 latency spikes mysteriously, a synchronous HTTP call (`requests`), blocking database driver, or `time.sleep()` is often stalling the event loop. Attach cleanly by **`systemd` unit name** for 60 seconds:
 
 ```bash
 sudo pyxray record --systemd orders-fastapi.service --duration 60 --output reports/orders-fastapi.html
 ```
 
-**诊断效果**：
-- 自动通过 `systemctl show` 与 `cgroup` 拉出 `[Master] PID 20410 -> [Worker] 20411 / 20412` 完整进程树。
-- 诊断引擎自动告警：**Worker #20411 的 MainThread 有 58.3% 的时间在事件循环内同步阻塞于 `app/api/orders.py:87 in sync_block_erp_lookup()` → `requests.sessions.send()`**，导致同 Worker 下所有并发异步请求被整体卡死。
-- 打开生成的单文件 `reports/orders-fastapi.html`，拖动时间轴即可回放每次阻塞发生瞬间各并发 Worker 的调用链与线程状态。
+**What `pyxray` reveals**:
+- Resolves `MainPID` and cgroup children via `systemctl show` to reconstruct `[Master] PID 20410 → [Worker] 20411 / 20412`.
+- Flags critical alert: **Worker `#20411` `MainThread` spent 58.3% of the 60s window blocked synchronously inside the ASGI event loop (`app/api/orders.py:87 in sync_block_erp_lookup()` → `requests.sessions.send()`)**, freezing all concurrent async requests on that worker.
+- Opening `reports/orders-fastapi.html` lets your team scrub across the 60-second timeline and replay the live worker topology at every spike.
 
 ---
 
-### 场景三：排查 Django / Gunicorn 慢 ORM、锁竞争与服务器真实内存虚高
+### 3. Diagnosing Django Slow ORM, Lock Contention & Inflated RSS Alerts
 
-发现监控显示容器 RSS 告警或偶发请求锁等待，按 **Supervisor 进程组** 采样：
+Investigating container OOM/RSS alerts or intermittent request stalls in a **Supervisor** process group:
 
 ```bash
 sudo pyxray record --supervisor "ecommerce_django:*" --duration 60 --output reports/django.html
 ```
 
-**诊断效果**：
-- 自动区分 **WSGI 中间件 / 视图 / Django ORM / DRF 序列化 / 锁等待 (`threading.Lock.acquire`)**。
-- **真实内存防误判**：在「真实内存与占用诊断」中清晰给出服务 **真实物理内存 PSS = 292.6 MB**（而非容易误报的累加 RSS = 353.7 MB，已自动扣除操作系统 61.1 MB Copy-on-Write 共享页）。
-- **明确区分泄漏 vs 重复定义**：同时抓出 `order_serializer.py` 引发的 **+25.0 MB/60s 单向内存堆积**，以及多 Worker 未启用 `--preload` 导致的 **39.3 MB 路由/Schema 重复私有副本**。
+**What `pyxray` reveals**:
+- Classifies stack frames across **WSGI Middleware**, **Views**, **Django ORM / SQL**, **DRF Serialization**, and **`threading.Lock` contention**.
+- **Eliminates RSS illusions**: Reports true physical consumption **`PSS = 292.6 MB`** instead of inflated summed **`RSS = 353.7 MB`** (deducting `61.1 MB` of OS Copy-on-Write shared pages).
+- **Separates leaks from CoW duplication**: Pinpoints both a **`+25.0 MB / 60s` private heap leak** correlated with `order_serializer.py` and **`39.3 MB` of duplicated route/schema definitions** caused by workers importing modules independently without `--preload`.
 
 ---
 
-### 场景四：终端 `watch` 实时盯盘，发现异常瞬间按 `e` 零卡顿导出
+### 4. Continuous Terminal `watch` Mode with Zero-Stall `e` Export
 
-压测或等待复现偶发慢请求时，开启最近 60 秒内存环形缓冲区实时观测：
+Waiting for a rare production glitch or running a load test? Keep an in-memory rolling 60s ring buffer live in your terminal:
 
 ```bash
 sudo pyxray watch --systemd orders-fastapi.service --window 60 --interval 0.5
 ```
 
-- 终端实时刷新展示 `进程树 → 活跃线程 → 当前执行位置 → PSS/CPU`；
-- 问题一旦出现，按下键盘 **`e`**，后台独立线程立即冻结当前 60 秒环形缓冲区并导出字典压缩后的单文件 `.html` 报告，**不卡顿前台采样，不中断业务流量**。
+- Live-refreshes `Process Tree → Active Threads → Current Execution → CPU% / PSS`.
+- The moment a glitch appears, press **`e`**: a dedicated background thread snapshots the frozen 60s ring buffer and compiles a dictionary-compressed single-file `.html` report **without pausing sampling or touching target processes**.
 
 ---
 
-## 核心能力对比
+## Why pyxray?
 
-| 维度 | `pyxray` 无侵入方案 | 传统侵入式 APM / `gdb` |
+| Dimension | `pyxray` Non-Blocking Approach | Traditional APM Agents / `gdb` |
 | :--- | :--- | :--- |
-| **业务侵入性** | **零修改、零注入、零重启**，随时接管随时退出 | 需引入 SDK、改代码或重启进程 |
-| **生产安全性** | 强制 `py-spy --nonblocking` + 只读 `/proc`，**绝不暂停进程** | `gdb` 会冻结进程，误用易引发线上超时雪崩 |
-| **多进程定位** | 原生 `--systemd` / `--supervisor` 自动还原 `Master → Worker` 树 | 需手动 `ps` 翻找多个 Worker PID 逐个挂载 |
-| **内存真实性** | 解析 `/proc/<pid>/smaps` 还原 **PSS / USS / CoW 共享率**，归因泄漏与重复定义 | 仅看 RSS 易多倍虚高，难区分泄漏还是 CoW 失效 |
-| **离线报告交付** | **单文件零 CDN HTML**（字典去重压缩 > 98%），支持时间轴回放与拓扑图 | 依赖线上控制台或笨重的多文件静态资源 |
+| **Code Intrusion** | **Zero code edits, zero SDKs, zero restarts** | Requires SDK dependencies, middleware hooks, or restarts |
+| **Production Safety** | Uses `py-spy --nonblocking` + read-only `/proc`; **never pauses processes** | `gdb` freezes target threads, risking cascading timeouts |
+| **Multi-Process Discovery** | Native `--systemd` / `--supervisor` resolves full `Master → Worker` trees | Manual `ps` hunting across dynamic worker PIDs |
+| **Memory Accuracy** | Linux `/proc/<pid>/smaps` analysis for **PSS / USS / CoW** + leak vs. duplication | Raw RSS overcounts shared pages across forked workers |
+| **Shareable Artifacts** | **Zero-CDN standalone HTML** (>98% interned dictionary compression) | Tied to online SaaS dashboards or heavy multi-file bundles |
 
 ---
 
-## 快速开始
+## Quick Start
 
-### 1. 安装 Python CLI（推荐生产环境）
+### 1. Install the Python CLI (Recommended for Linux Production Hosts)
 
-要求 Python `>= 3.10`（在 Linux 生产环境安装 `py-spy` 与 `psutil` 可解锁全量调用栈与跨平台网络采集能力）：
+Requires **Python `>= 3.10`** (install `py-spy` and `psutil` on Linux hosts for full stack capture and socket metrics):
 
 ```bash
-# 克隆仓库并安装 pyxray CLI
 git clone <your-repo-url> && cd pyxray
 pip install -e .
 
-# 安装外部无阻塞采样器与增强采集依赖
+# Recommended non-blocking sampler & rich collector extras
 pip install py-spy psutil rich typer
 ```
 
-### 2. 启动 Web 诊断与回放工作台 + 内置故障靶场
+### 2. Launch the Web Replay Studio & Fault-Injection Playgrounds
 
-工作台要求 Node.js `>= 20`，支持直接加载离线报告或一键拉起内置的 FastAPI / Django 故障靶场进行实时采样演练：
+Requires **Node.js `>= 20`**. You can explore pre-generated 60s FastAPI/Django reports or launch built-in fault-injection target services locally:
 
 ```bash
 npm install
-python3 -m pyxray.demo_presets   # 生成 FastAPI 与 Django 60s 演示报告
-npm run dev                      # 访问工作台 http://localhost:3000
+python3 -m pyxray.demo_presets   # Generate 60s FastAPI & Django demo reports
+npm run dev                      # Open Replay Studio at http://localhost:3000
 ```
 
-> 进入 Web 工作台的 **「服务发现与采样」** 页面，即可在不影响宿主服务的情况下一键启动 `examples/target_fastapi.py` 或 `examples/target_django_style.py` 靶场进程，体验真实采样、阻塞识别与单文件导出。
+> Open the **"服务发现与采样" (Discovery & Sampling)** tab in the Web Studio to spawn the included `examples/target_fastapi.py` or `examples/target_django_style.py` playgrounds and record live profiles end-to-end.
 
 ---
 
-## CLI 命令速查
+## CLI Reference
 
-| 子命令 | 用途 | 常用参数示例 |
+| Command | Purpose | Example |
 | :--- | :--- | :--- |
-| `pyxray list` | 自动扫描本机 Python / Django / FastAPI 服务 | `pyxray list` |
-| `pyxray env-check` | 检查 `py-spy`、`CAP_SYS_PTRACE`、内核 `ptrace_scope` | `pyxray env-check` |
-| `pyxray watch` | 维护最近 `N` 秒环形缓冲区实时观测，按 `e` 导出 | `sudo pyxray watch --systemd api.service --window 60 --interval 0.5` |
-| `pyxray record` | 定向无侵入录制指定时长并生成 HTML 报告 | `sudo pyxray record --supervisor "worker:*" --duration 60 -o report.html` |
+| `pyxray list` | Discover systemd, supervisor, and standalone Python services | `pyxray list` |
+| `pyxray env-check` | Verify `py-spy`, `CAP_SYS_PTRACE`, and `ptrace_scope` | `pyxray env-check` |
+| `pyxray watch` | Live rolling `N`-second ring buffer; press `e` to export HTML | `sudo pyxray watch --systemd api.service --window 60 --interval 0.5` |
+| `pyxray record` | Record a fixed window non-blockingly and export HTML | `sudo pyxray record --supervisor "worker:*" --duration 60 -o report.html` |
 
 <details>
-<summary><b>展开查看目标定位兜底方式与输出参数说明</b></summary>
+<summary><b>Target Selection & Output Flags</b></summary>
 
-- `--systemd <service_name>`：通过 `systemctl show` 与 cgroup 递归拉取完整服务进程树（推荐）
-- `--supervisor <program_name>`：通过 `supervisorctl` 定位单进程或 `group:*` 进程组（推荐）
-- `--pid <pid>`：指定 Master 或任意目标 PID（自动递归纳入其所有子 Worker）
-- `--match <keyword>`：按启动命令行关键字匹配目标服务（自动排除 `pyxray` / `py-spy` 自身）
-- `--window <sec>` / `--duration <sec>`：滑动时间窗或定向录制秒数（默认 `60`）
-- `--interval <sec>`：采样周期（默认 `0.5`，即 2Hz）
-- `--output <path>` / `-o <path>`：输出单文件 HTML 报告路径；可附加 `--json <path>` 同步输出结构化 JSON
+- `--systemd <service_name>`: Resolve `MainPID` and cgroup process tree automatically (recommended).
+- `--supervisor <program_name>`: Resolve single programs or `group:*` Supervisor process groups (recommended).
+- `--pid <pid>`: Attach to a specific Master/Worker PID and recursively include child processes.
+- `--match <keyword>`: Match target command lines cleanly (automatically excludes `pyxray` / `py-spy`).
+- `--window <sec>` / `--duration <sec>`: Rolling window or recording length in seconds (default: `60`).
+- `--interval <sec>`: Sampling interval in seconds (default: `0.5`, i.e., `2 Hz`).
+- `--output <path>` / `-o <path>`: Standalone single-file HTML report destination; add `--json <path>` to also emit raw JSON.
 
 </details>
 
 ---
 
-## 生产环境权限与安全机制
+## Production Permissions & Safety
 
-Linux 内核默认限制非同源进程读取其他进程内存页，外部无阻塞采样通常需以下任一权限配置：
+Reading another process's memory safely without intrusion on Linux typically requires `root` or `CAP_SYS_PTRACE`:
 
 ```bash
-# 方式 1：临时使用 sudo 运行（最直接）
+# Option 1: Run via sudo
 sudo pyxray record --systemd myapi.service --duration 60 -o reports/myapi.html
 
-# 方式 2：仅为 py-spy 授予只读 ptrace 能力，无需全程 root 权限
+# Option 2: Grant read-only ptrace capability specifically to py-spy (no full root needed)
 sudo setcap cap_sys_ptrace=ep "$(which py-spy)"
 
-# 方式 3：Docker / Kubernetes 容器排障时附加 SYS_PTRACE
+# Option 3: Docker / Kubernetes sidecar or container debugging
 docker run --cap-add=SYS_PTRACE ...
 ```
 
-当检测到环境缺少 `py-spy` 或未具备 `CAP_SYS_PTRACE` 时，`pyxray` 不会异常崩溃，而是明确给出中文原因与上述修复命令，并支持降级为只读 `/proc` 进程/线程/内存状态观测。
+If `py-spy` or `CAP_SYS_PTRACE` is unavailable, `pyxray` never crashes—it prints clear diagnostic remediation steps and supports graceful read-only `/proc` state fallback.
 
 ---
 
-## 系统架构
+## Architecture
 
 ```text
                       ┌──────────────────────────────────────────┐
@@ -276,54 +283,54 @@ docker run --cap-add=SYS_PTRACE ...
 ```
 
 <details>
-<summary><b>展开查看项目目录结构</b></summary>
+<summary><b>Repository Structure</b></summary>
 
 ```text
 .
-├── pyxray/                     # Python 核心诊断引擎与 CLI
-│   ├── cli.py                  # CLI 入口（list / env-check / record / watch）
-│   ├── models.py               # 采样数据模型、SlidingWindowBuffer 与字典压缩编码器
-│   ├── demo_presets.py         # 60s FastAPI / Django 真实场景演示报告生成器
-│   ├── discovery/              # 服务发现与资源采集（systemd / supervisor / procfs / memory）
-│   ├── sampler/                # 无阻塞采样器（py-spy 封装解析、环境自检、/proc 降级）
-│   ├── analyzer/               # 智能诊断引擎（框架栈帧分类、阻塞/锁/热点与内存归因）
-│   ├── ui/                     # 终端 watch 看板（支持快捷键 e 后台零卡顿导出）
-│   └── report/                 # 零 CDN 单文件 HTML 报告生成器与内嵌交互模板
-├── src/                        # Web 诊断与回放工作台（React + TypeScript + Tailwind）
-│   ├── components/             # 全局概览、泳道回放、并发拓扑图、调用栈分栏、内存剖析、火焰图
-│   ├── utils/                  # 前端回放引擎、拓扑布局与 node:test 单元测试
-│   └── types/                  # 前后端统一报告数据结构
-├── examples/                   # 可运行故障靶场（FastAPI 事件循环阻塞 / Django ORM 与锁竞争）
-├── docs/images/                # README 界面与功能预览高清截图
-├── tests/                      # Python 单元测试套件
-├── scripts/                    # Git 提交模板与 commit-msg hook 安装脚本
-├── server.ts                   # 本地全栈 Express API 服务
-├── CONTRIBUTING.md             # Git 提交规范与贡献指南
-├── CHANGELOG.md                # 版本变更记录
-└── LICENSE                     # Apache License 2.0 开源协议
+├── pyxray/                     # Python diagnostic engine & CLI
+│   ├── cli.py                  # CLI entrypoint (list / env-check / record / watch)
+│   ├── models.py               # Data models, SlidingWindowBuffer & string-interning encoder
+│   ├── demo_presets.py         # 60s FastAPI & Django multi-process preset generator
+│   ├── discovery/              # Service discovery & resource probes (systemd / supervisor / procfs / memory)
+│   ├── sampler/                # Non-blocking sampler (py-spy parser, env-check, /proc fallback)
+│   ├── analyzer/               # Framework-aware rules & PSS/USS/CoW memory forensics engine
+│   ├── ui/                     # Live terminal watch dashboard (non-blocking 'e' HTML export)
+│   └── report/                 # Zero-CDN standalone interactive HTML report generator
+├── src/                        # Web Diagnostics & Replay Studio (React + TypeScript + Tailwind)
+│   ├── components/             # Overview, Swimlane, Topology Graph, Stack Inspector, Memory, Flamegraph
+│   ├── utils/                  # Replay decoder, topology layout engine & node:test unit suite
+│   └── types/                  # Shared report payload TypeScript contracts
+├── examples/                   # Fault-injection playgrounds (FastAPI event-loop block / Django ORM & locks)
+├── docs/images/                # README logo assets & product screenshots
+├── tests/                      # Python unittest suite
+├── scripts/                    # Git engineering hook installer
+├── server.ts                   # Local Express API server
+├── CONTRIBUTING.md             # Conventional Commits & contributor workflow
+├── CHANGELOG.md                # Release changelog
+└── LICENSE                     # Apache License 2.0
 ```
 
 </details>
 
 ---
 
-## 测试校验与工程规范
+## Testing & Contributing
 
-提交代码或发版前请运行全套自动化测试与静态检查：
+Run the full automated verification suite before opening a pull request:
 
 ```bash
-# 1. Python 诊断引擎、服务发现、内存剖析与零 CDN 报告测试
+# 1. Python engine, service discovery, memory forensics & zero-CDN report tests
 python3 -m unittest discover -s tests -v
 
-# 2. TypeScript 回放引擎与拓扑布局单元测试
+# 2. TypeScript replay decoder & topology layout tests
 npx --yes tsx --test src/utils/replayEngine.test.ts
 
-# 3. 严格类型检查与生产构建
+# 3. Strict TypeScript check & production bundle build
 npm run lint
 npm run build
 ```
 
-本项目遵循 **Conventional Commits** 提交规范与分支协作约定，详情请参阅 [CONTRIBUTING.md](./CONTRIBUTING.md) 与 [CHANGELOG.md](./CHANGELOG.md)。首次参与开发可执行以下脚本启用本地提交模板与格式校验钩子：
+This repository enforces **Conventional Commits** and automated `commit-msg` validation. See [CONTRIBUTING.md](./CONTRIBUTING.md) and [CHANGELOG.md](./CHANGELOG.md), and install the local commit template and hooks with:
 
 ```bash
 bash scripts/install-git-hooks.sh
@@ -331,9 +338,8 @@ bash scripts/install-git-hooks.sh
 
 ---
 
-## 开源协议
+## License
 
-本项目基于 **[Apache License 2.0](./LICENSE)** 开源协议发布：
+`pyxray` is open-source software licensed under the **[Apache License 2.0](./LICENSE)**.
 
-- 允许个人与企业免费使用、修改、分发及用于商业生产环境；
-- 分发或衍生作品需保留原始版权声明与 [LICENSE](./LICENSE) 协议文本，并在显著修改的文件中标注变更说明。
+You are free to use, modify, and distribute this software in personal and commercial production environments, provided you retain the original copyright notice and [LICENSE](./LICENSE) terms.
