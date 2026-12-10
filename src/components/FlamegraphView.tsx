@@ -1,0 +1,181 @@
+import { useMemo, useState } from 'react';
+import { ArrowUpRight, RotateCcw } from 'lucide-react';
+import type { PyXrayReportPayload } from '../types/pyxray';
+import { CATEGORY_COLORS, buildFlamegraphCells } from '../utils/replayEngine';
+
+interface FlamegraphViewProps {
+  payload: PyXrayReportPayload;
+  onInspectFunction: (funcName: string) => void;
+}
+
+export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewProps) {
+  const [rootFilter, setRootFilter] = useState('');
+  const { cells, maxDepth, totalSamples } = useMemo(
+    () => buildFlamegraphCells(payload, rootFilter),
+    [payload, rootFilter]
+  );
+
+  const svgW = 1140;
+  const rowH = 28;
+  const svgH = Math.max(110, (maxDepth + 1) * rowH + 18);
+
+  return (
+    <div className="space-y-5">
+      <section className="surface-card rounded-xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-100">
+              {payload.meta.durationSec}s 聚合调用栈火焰图
+            </h2>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              点击任意函数块聚焦缩放 · 共聚合{' '}
+              <span className="font-mono text-zinc-300">{totalSamples}</span> 次活跃样本
+              {rootFilter ? ` · 当前聚焦：${rootFilter}` : ''}
+            </p>
+          </div>
+          {rootFilter && (
+            <button
+              type="button"
+              onClick={() => setRootFilter('')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181B] hover:bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              重置缩放
+            </button>
+          )}
+        </div>
+
+        <div className="overflow-x-auto bg-[#0A0A0D] p-4">
+          {totalSamples === 0 ? (
+            <div className="py-12 text-center text-xs text-zinc-500">
+              当前范围内无活跃调用栈样本。
+            </div>
+          ) : (
+            <svg
+              viewBox={`0 0 ${svgW} ${svgH}`}
+              className="w-full min-w-[760px] h-auto block"
+              role="img"
+              aria-label="60 秒聚合火焰图"
+            >
+              {cells.map((cell) => {
+                const x = (cell.xPct / 100) * svgW;
+                const w = Math.max(3, (cell.wPct / 100) * svgW - 2);
+                const y = svgH - (cell.depth + 1) * rowH - 6;
+                const fill =
+                  cell.depth === 0
+                    ? '#18181B'
+                    : CATEGORY_COLORS[cell.category] ?? '#3F3F46';
+                const maxChars = Math.floor((w - 14) / 7.8);
+                const label =
+                  maxChars >= 5
+                    ? cell.name.length > maxChars
+                      ? `${cell.name.slice(0, maxChars - 1)}…`
+                      : cell.name
+                    : '';
+
+                return (
+                  <g
+                    key={cell.key}
+                    onClick={() => {
+                      if (cell.func) setRootFilter(cell.func);
+                    }}
+                    className="cursor-pointer transition-opacity hover:opacity-90"
+                  >
+                    <title>{`${cell.name} — ${cell.value} 次采样`}</title>
+                    <rect
+                      x={x}
+                      y={y}
+                      width={w}
+                      height={rowH - 4}
+                      rx={4}
+                      fill={fill}
+                      fillOpacity={cell.depth === 0 ? 1 : 0.88}
+                      stroke="rgba(255,255,255,0.08)"
+                      strokeWidth="0.75"
+                    />
+                    {label && (
+                      <text
+                        x={x + 7}
+                        y={y + 16}
+                        fill="#FAFAFA"
+                        fontSize="11"
+                        fontFamily="JetBrains Mono, monospace"
+                      >
+                        {label}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
+          )}
+        </div>
+      </section>
+
+      <section className="surface-card rounded-xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-white/[0.06]">
+          <h2 className="text-sm font-semibold text-zinc-100">
+            Top 耗时热点函数排行（窗口汇总）
+          </h2>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-white/[0.06] text-zinc-500 bg-[#0D0D10]">
+                <th className="py-2.5 pl-5 pr-4 font-medium">函数与代码位置</th>
+                <th className="py-2.5 px-4 font-medium">归属层级</th>
+                <th className="py-2.5 px-4 font-medium text-right">自身采样</th>
+                <th className="py-2.5 px-4 font-medium text-right">累计采样</th>
+                <th className="py-2.5 px-4 font-medium text-right w-44">活跃占比</th>
+                <th className="py-2.5 pl-4 pr-5 font-medium text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.05]">
+              {payload.diagnostics.hotspots.map((h) => (
+                <tr key={`${h.file}:${h.func}:${h.line}`} className="hover:bg-white/[0.02] transition-colors">
+                  <td className="py-3 pl-5 pr-4 font-mono">
+                    <div className="font-semibold text-zinc-100">{h.func}()</div>
+                    <div className="text-zinc-500 text-[11px]">{h.file}:{h.line}</div>
+                  </td>
+                  <td className="py-3 px-4 text-zinc-400 whitespace-nowrap">
+                    {h.subTag || h.category}
+                  </td>
+                  <td className="py-3 px-4 font-mono tabular-nums text-right text-zinc-400">
+                    {h.selfSamples}
+                  </td>
+                  <td className="py-3 px-4 font-mono tabular-nums text-right text-zinc-300">
+                    {h.totalSamples}
+                  </td>
+                  <td className="py-3 px-4">
+                    <div className="flex items-center justify-end gap-2.5">
+                      <div className="w-20 h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-zinc-200"
+                          style={{ width: `${Math.max(4, Math.min(100, h.pct))}%` }}
+                        />
+                      </div>
+                      <span className="font-mono tabular-nums font-semibold text-zinc-100 w-11 text-right">
+                        {h.pct.toFixed(1)}%
+                      </span>
+                    </div>
+                  </td>
+                  <td className="py-3 pl-4 pr-5 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => onInspectFunction(h.func)}
+                      className="inline-flex items-center gap-0.5 text-zinc-300 hover:text-white cursor-pointer"
+                    >
+                      回放定位
+                      <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

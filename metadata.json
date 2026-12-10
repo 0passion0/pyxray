@@ -1,0 +1,6 @@
+{
+  "name": "pyxray — Python 实时运行诊断与回放平台",
+  "description": "生产级、无侵入的 Python / Django / FastAPI 多进程实时运行诊断、滑动时间窗采样与单文件交互式 HTML 模拟回放工具。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

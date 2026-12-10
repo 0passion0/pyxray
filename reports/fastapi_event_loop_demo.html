@@ -1,0 +1,1378 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>pyxray 诊断回放报告 — orders-fastapi.service</title>
+<style>
+  :root {
+    --bg: #09090b;
+    --surface: #111114;
+    --surface-sub: #0d0d10;
+    --surface-hover: #18181b;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-soft: rgba(255, 255, 255, 0.055);
+    --text: #f4f4f5;
+    --text-2: #a1a1aa;
+    --text-3: #71717a;
+    --biz: #10b981;
+    --fw: #60a5fa;
+    --io: #f59e0b;
+    --block: #f43f5e;
+    --idle: #27272a;
+    --mono: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 13.5px; line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(9, 9, 11, 0.9); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1440px; margin: 0 auto; padding: 0 24px; height: 56px;
+    display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  }
+  .brand { font-size: 17px; font-weight: 700; letter-spacing: -0.025em; white-space: nowrap; }
+  .nav-tabs {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 3px; border-radius: 9px;
+  }
+  .nav-tab {
+    border: 0; background: transparent; color: var(--text-2);
+    padding: 6px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 500;
+    cursor: pointer; white-space: nowrap; transition: background 140ms, color 140ms;
+  }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active { background: #27272a; color: #fafafa; }
+  .container { max-width: 1440px; margin: 0 auto; padding: 24px 24px 56px; display: flex; flex-direction: column; gap: 20px; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+    overflow: hidden;
+  }
+  .hero-verdict { padding: 24px; position: relative; }
+  .hero-verdict.critical { background-image: radial-gradient(620px 180px at 8% 0%, rgba(244, 63, 94, 0.09), transparent 72%); }
+  .hero-verdict.warning { background-image: radial-gradient(620px 180px at 8% 0%, rgba(245, 158, 11, 0.08), transparent 72%); }
+  .hero-verdict.healthy { background-image: radial-gradient(620px 180px at 8% 0%, rgba(16, 185, 129, 0.08), transparent 72%); }
+  .hero-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 24px; }
+  .hero-left { max-width: 780px; }
+  .hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); margin-bottom: 8px; }
+  .hero-meta .sep { color: #3f3f46; }
+  .hero-title { margin: 0 0 8px; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; color: #fafafa; line-height: 1.3; }
+  .hero-summary { margin: 0; font-size: 13.5px; color: var(--text-2); line-height: 1.6; }
+
+  .kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(92px, auto)); gap: 0; }
+  .kpi-cell { padding: 2px 16px; border-left: 1px solid var(--border); }
+  .kpi-cell:first-child { border-left: 0; padding-left: 0; }
+  .kpi-cell:last-child { padding-right: 0; }
+  .kpi-label { font-size: 11px; color: var(--text-3); margin-bottom: 2px; white-space: nowrap; }
+  .kpi-val { font-size: 18px; font-weight: 600; color: #f4f4f5; white-space: nowrap; }
+  .kpi-sub { font-size: 11px; color: var(--text-3); white-space: nowrap; }
+
+  .level-critical { color: #fb7185; }
+  .level-warning { color: #fbbf24; }
+  .level-healthy { color: #34d399; }
+
+  .findings-grid {
+    margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border-soft);
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px;
+  }
+  .finding-card {
+    background: rgba(11, 11, 14, 0.92); border: 1px solid var(--border);
+    border-radius: 9px; padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+  }
+  .finding-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; font-size: 13px; font-weight: 600; color: #f4f4f5; }
+  .meter { height: 4px; width: 100%; border-radius: 999px; background: #27272a; overflow: hidden; margin: 6px 0; }
+  .meter-fill { height: 100%; border-radius: 999px; }
+  .finding-detail { font-size: 12px; color: var(--text-2); margin: 0; line-height: 1.55; }
+  .finding-foot {
+    padding-top: 10px; border-top: 1px solid var(--border-soft);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11.5px; color: #d4d4d8;
+  }
+  .jump-btn {
+    border: 0; background: transparent; color: #fafafa; font-size: 11.5px; font-weight: 500;
+    cursor: pointer; white-space: nowrap; padding: 0;
+  }
+  .jump-btn:hover { text-decoration: underline; }
+
+  .panel-header {
+    padding: 14px 20px; border-bottom: 1px solid var(--border-soft);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .panel-title { font-size: 14px; font-weight: 600; margin: 0; color: #f4f4f5; }
+  .panel-sub { font-size: 12px; color: var(--text-3); margin-left: 10px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--text-2); }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+  .swimlane-wrap { position: relative; overflow-x: auto; background: #0a0a0d; }
+  #swimlaneCanvas { display: block; width: 100%; cursor: pointer; }
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 60; display: none;
+    background: rgba(17, 17, 20, 0.96); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px;
+    padding: 10px 12px; font-size: 12px; max-width: 360px; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  }
+
+  .player-bar {
+    padding: 14px 20px; background: var(--surface-sub); border-top: 1px solid var(--border-soft);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  }
+  .btn {
+    border: 1px solid var(--border); background: var(--surface-hover); color: #e4e4e7;
+    padding: 6px 12px; border-radius: 7px; font-size: 12px; font-weight: 500;
+    cursor: pointer; white-space: nowrap; transition: background 140ms, border-color 140ms;
+  }
+  .btn:hover { background: #27272a; border-color: rgba(255, 255, 255, 0.16); }
+  .btn-primary { background: #f4f4f5; border-color: #f4f4f5; color: #09090b; font-weight: 600; }
+  .btn-primary:hover { background: #ffffff; }
+  .btn.active { background: #27272a; border-color: rgba(255, 255, 255, 0.24); color: #fafafa; }
+  .speed-group { display: inline-flex; background: var(--bg); border: 1px solid var(--border); padding: 2px; border-radius: 7px; }
+  .speed-btn { border: 0; background: transparent; color: var(--text-3); padding: 4px 8px; border-radius: 5px; font-size: 11.5px; cursor: pointer; }
+  .speed-btn.active { background: #27272a; color: #fafafa; font-weight: 600; }
+  .scrubber { flex: 1; min-width: 180px; accent-color: #f4f4f5; cursor: pointer; }
+
+  .filter-bar {
+    padding: 12px 20px; background: var(--surface-sub); border-bottom: 1px solid var(--border-soft);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
+  }
+  .search-input {
+    flex: 1; min-width: 240px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); border-radius: 7px; padding: 7px 12px; font-size: 12.5px;
+  }
+  .search-input:focus { outline: none; border-color: rgba(255, 255, 255, 0.35); }
+  .checkbox-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #d4d4d8; cursor: pointer; white-space: nowrap; }
+
+  .ide-split { display: grid; grid-template-columns: 340px 1fr; min-height: 360px; }
+  @media (max-width: 960px) { .ide-split { grid-template-columns: 1fr; } }
+  .ide-rail { border-right: 1px solid var(--border-soft); background: #0c0c0f; max-height: 520px; overflow-y: auto; }
+  .rail-proc { padding: 12px; border-bottom: 1px solid var(--border-soft); }
+  .rail-proc-head { display: flex; justify-content: space-between; gap: 8px; padding: 0 8px 8px; font-size: 11px; color: var(--text-2); }
+  .rail-thread {
+    display: block; width: 100%; text-align: left; border: 0; background: transparent; color: #d4d4d8;
+    padding: 8px 10px; border-radius: 7px; cursor: pointer; margin-bottom: 3px; transition: background 120ms;
+  }
+  .rail-thread:hover { background: rgba(255, 255, 255, 0.035); }
+  .rail-thread.active { background: rgba(255, 255, 255, 0.085); color: #fafafa; }
+  .rail-thread-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 500; }
+  .rail-thread-fn { font-size: 11px; color: var(--text-3); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .ide-detail { padding: 20px; background: var(--bg); }
+  .detail-head {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 14px;
+    padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border-soft);
+  }
+  .st-0 { color: #34d399; }
+  .st-1 { color: #fbbf24; }
+  .st-2, .st-4, .st-5 { color: #fb7185; }
+  .st-3 { color: #71717a; }
+
+  .stack-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .stack-frame {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
+    padding: 7px 12px; border-radius: 6px; font-size: 12px;
+  }
+  .stack-frame.biz { background: rgba(16, 185, 129, 0.085); color: #f4f4f5; }
+  .stack-frame.fw { color: #bfdbfe; }
+  .stack-frame.io { background: rgba(245, 158, 11, 0.09); color: #fef3c7; }
+  .stack-frame.lock { background: rgba(244, 63, 94, 0.12); color: #ffe4e6; }
+  .stack-frame.std { color: var(--text-3); }
+  .stack-frame.changed { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
+  .frame-depth { color: #52525b; font-size: 11px; margin-right: 10px; user-select: none; }
+  .frame-tag { font-size: 11px; color: var(--text-3); white-space: nowrap; }
+  .changed-mark { color: #fafafa; font-size: 11px; font-weight: 500; margin-left: 8px; text-decoration: underline; }
+  .collapse-btn { border: 0; background: transparent; color: var(--text-2); cursor: pointer; font-size: 12px; padding: 8px 2px 0; }
+  .collapse-btn:hover { color: #fafafa; }
+
+  .flame-container { overflow-x: auto; background: #0a0a0d; padding: 16px 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--border-soft); }
+  th { color: var(--text-3); font-weight: 500; font-size: 11.5px; background: var(--surface-sub); }
+  td.num, th.num { text-align: right; }
+  tr:hover td { background: rgba(255, 255, 255, 0.02); }
+  .pct-bar-wrap { display: inline-flex; align-items: center; gap: 10px; }
+  .pct-bar { width: 76px; height: 5px; border-radius: 999px; background: #27272a; overflow: hidden; display: inline-block; }
+  .pct-bar-fill { height: 100%; background: #e4e4e7; border-radius: 999px; }
+  .hidden { display: none !important; }
+  .empty-box { padding: 36px; text-align: center; color: var(--text-3); font-size: 12.5px; }
+  .mem-grid { display: grid; grid-template-columns: 7fr 5fr; gap: 20px; }
+  @media (max-width: 1024px) { .mem-grid { grid-template-columns: 1fr; } }
+  .stack-bar { height: 11px; width: 100%; border-radius: 6px; background: #18181b; overflow: hidden; display: flex; gap: 2px; margin-bottom: 16px; }
+  .mem-cat-row { margin-bottom: 12px; }
+  .mem-cat-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.5px; }
+  .mem-cat-desc { font-size: 11.5px; color: var(--text-3); margin: 2px 0 0 16px; }
+  .consumer-row {
+    padding: 18px 20px; border-bottom: 1px solid var(--border-soft);
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap;
+  }
+  .consumer-row:last-child { border-bottom: 0; }
+  .consumer-row:hover { background: rgba(255, 255, 255, 0.015); }
+  .consumer-main { flex: 1; min-width: 280px; }
+  .consumer-side { width: 184px; text-align: right; flex-shrink: 0; }
+  .filter-pills { display: inline-flex; background: var(--bg); border: 1px solid var(--border); padding: 2px; border-radius: 7px; gap: 2px; }
+  .filter-pill { border: 0; background: transparent; color: var(--text-2); padding: 4px 10px; border-radius: 5px; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+  .filter-pill.active { background: #27272a; color: #fafafa; font-weight: 500; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">pyxray</div>
+    <div class="nav-tabs" role="tablist">
+      <button id="tabReplay" class="nav-tab active" role="tab" aria-selected="true">时间轴模拟回放</button>
+      <button id="tabMemory" class="nav-tab" role="tab" aria-selected="false">真实内存与占用诊断</button>
+      <button id="tabFlame" class="nav-tab" role="tab" aria-selected="false">60 秒聚合火焰图 / 热点</button>
+    </div>
+    <div class="mono" id="headerClock" style="font-size:12px;color:var(--text-2);white-space:nowrap;">0.0s / 0.0s</div>
+  </div>
+</header>
+
+<main class="container">
+  <section class="card hero-verdict" id="diagBanner"></section>
+
+  <section id="viewReplay" style="display:flex;flex-direction:column;gap:20px;">
+    <div class="card">
+      <div class="panel-header">
+        <div>
+          <span class="panel-title">多线程活动时间轴</span>
+          <span class="panel-sub">点击或拖动任意瞬间回放，点击线程行聚焦堆栈</span>
+        </div>
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background:var(--biz)"></span>业务代码</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--fw)"></span>框架处理</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--io)"></span>DB/网络 IO</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--block)"></span>锁/事件循环阻塞</span>
+          <span class="legend-item"><span class="swatch" style="background:#3f3f46"></span>空闲</span>
+        </div>
+      </div>
+      <div class="swimlane-wrap">
+        <canvas id="swimlaneCanvas" height="240"></canvas>
+      </div>
+      <div class="player-bar">
+        <button id="btnPlay" class="btn btn-primary" aria-label="播放或暂停">播放</button>
+        <button id="btnPrev" class="btn" aria-label="单步后退">上一帧</button>
+        <button id="btnNext" class="btn" aria-label="单步前进">下一帧</button>
+        <input id="scrubber" class="scrubber" type="range" min="0" max="0" value="0" aria-label="时间轴进度条" />
+        <span id="timeLabel" class="mono" style="font-size:12px;min-width:112px;text-align:right;">0.0s / 0.0s</span>
+        <div class="speed-group">
+          <button class="speed-btn mono" data-speed="0.5">0.5x</button>
+          <button class="speed-btn mono active" data-speed="1">1x</button>
+          <button class="speed-btn mono" data-speed="2">2x</button>
+          <button class="speed-btn mono" data-speed="5">5x</button>
+        </div>
+        <button id="btnLoop" class="btn active" aria-pressed="true">循环：开</button>
+      </div>
+    </div>
+
+    <div class="card" id="topologyCard">
+      <div class="panel-header">
+        <div>
+          <span class="panel-title">并发进程 · 线程 · 调用链实时运行拓扑图</span>
+          <span class="panel-sub mono" id="topoMetaLabel"></span>
+        </div>
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background:#10b981;border-radius:999px;"></span>CPU/业务</span>
+          <span class="legend-item"><span class="swatch" style="background:#f59e0b;border-radius:999px;"></span>DB/网络 IO</span>
+          <span class="legend-item"><span class="swatch" style="background:#f43f5e;border-radius:999px;"></span>阻塞/锁/卡死</span>
+          <span class="legend-item"><span class="swatch" style="background:#52525b;border-radius:999px;"></span>空闲等待 ↻</span>
+          <label class="checkbox-label" style="margin-left:6px;"><input id="chkTopoIdle" type="checkbox" checked /> 显示空闲线程</label>
+        </div>
+      </div>
+      <div style="overflow-x:auto;background:#0a0a0d;" id="topologyWrap"></div>
+      <div id="topologyFoot" style="padding:12px 20px;background:#0d0d10;border-top:1px solid var(--border-soft);font-size:12px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="panel-header">
+        <div>
+          <span class="panel-title">进程 → 线程 → 调用栈实时快照</span>
+          <span class="panel-sub mono" id="snapMetaLabel"></span>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <input id="searchInput" class="search-input" type="search" placeholder="搜索函数名、文件名或框架标签（如 views.py / requests / lock）..." />
+        <label class="checkbox-label"><input id="chkActiveOnly" type="checkbox" /> 仅看活跃线程</label>
+        <label class="checkbox-label"><input id="chkBusinessOnly" type="checkbox" /> 仅看业务代码帧</label>
+      </div>
+      <div id="processTree"></div>
+    </div>
+  </section>
+
+  <section id="viewMemory" class="hidden" style="display:flex;flex-direction:column;gap:20px;"></section>
+
+  <section id="viewFlame" class="hidden" style="display:flex;flex-direction:column;gap:20px;">
+    <div class="card">
+      <div class="panel-header">
+        <div>
+          <span class="panel-title">60 秒聚合调用栈火焰图</span>
+          <span class="panel-sub" id="flameSubtitle">点击函数块聚焦缩放</span>
+        </div>
+        <button id="btnResetFlame" class="btn">重置缩放</button>
+      </div>
+      <div class="flame-container" id="flameGraph"></div>
+    </div>
+
+    <div class="card">
+      <div class="panel-header">
+        <h3 class="panel-title">Top 耗时热点函数排行</h3>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>函数与代码位置</th>
+              <th>归属层级</th>
+              <th class="num">自身采样</th>
+              <th class="num">累计采样</th>
+              <th class="num">活跃占比</th>
+            </tr>
+          </thead>
+          <tbody id="hotspotBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="tooltip" class="tooltip"></div>
+<script id="pyxray-data" type="application/json">{"schemaVersion":"1.0","meta":{"serviceName":"orders-fastapi.service","discoveryMode":"systemd","framework":"FastAPI / ASGI","serverType":"uvicorn","hostname":"localhost","pythonVersion":"3.11.2","startTimeMs":1796894418894,"endTimeMs":1796894478394,"durationSec":59.5,"sampleIntervalMs":500,"totalSnapshots":120,"processCount":3,"totalThreadCount":6,"samplerBackend":"py-spy --nonblocking --idle --subprocesses + psutil","compressionStats":{"rawFrameRefs":2107,"uniqueFrames":25,"uniqueStrings":53,"compressionRatio":0.0119}},"strings":["selectors.py","select","空闲等待循环","uvicorn/supervisors/multiprocess.py","run","Uvicorn ASGI","asyncio/base_events.py","_run_once","uvicorn/server.py","main_loop","app/services/order_serializer.py","build_invoice_pdf","业务服务层","starlette/concurrency.py","run_in_threadpool","AnyIO ThreadPool","anyio/_backends/_asyncio.py","run_sync_in_worker_thread","queue.py","get","concurrent/futures/thread.py","_worker","app/api/orders.py","get_order_detail_async","FastAPI Route","fastapi/dependencies/utils.py","solve_dependencies","FastAPI Depends","fastapi/routing.py","run_endpoint_function","uvicorn/protocols/http/h11_impl.py","run_asgi","asyncpg/connection.py","fetch","数据库 SQL IO","app/services/order_repo.py","query_recent_orders","urllib3/connectionpool.py","urlopen","网络/HTTP IO","requests/sessions.py","send","sync_block_erp_lookup","starlette/routing.py","app","Starlette Router","pydantic/main.py","model_validate","Pydantic Validation","list_orders_async","time.sleep","sleep","同步 Sleep 阻塞"],"frames":[[0,1,468,6,2],[3,4,104,1,5],[6,7,1886,6,2],[8,9,214,6,2],[10,11,128,0,12],[13,14,41,1,15],[16,17,2144,1,15],[18,19,171,6,2],[20,21,81,6,2],[22,23,29,0,24],[25,26,598,1,27],[28,29,191,1,24],[30,31,408,1,5],[32,33,634,2,34],[35,36,54,0,12],[37,38,789,3,39],[40,41,703,3,39],[22,42,87,0,24],[43,44,76,1,45],[6,7,1922,6,2],[46,47,509,1,48],[22,49,42,0,24],[25,26,611,1,27],[50,51,1,3,52],[22,42,94,0,24]],"processes":[{"pid":20410,"ppid":1,"role":"Master","name":"uvicorn","cmdline":"python3 -m uvicorn app.main:app --host 0.0.0.0 --workers 2","framework":"FastAPI / ASGI"},{"pid":20411,"ppid":20410,"role":"Worker","name":"uvicorn","cmdline":"python3 -m uvicorn app.main:app --worker-id 1","framework":"FastAPI / ASGI"},{"pid":20412,"ppid":20410,"role":"Worker","name":"uvicorn","cmdline":"python3 -m uvicorn app.main:app --worker-id 2","framework":"FastAPI / ASGI"}],"threads":[{"key":"20410:20410","pid":20410,"tid":20410,"name":"MainThread","isMain":true},{"key":"20411:20411","pid":20411,"tid":20411,"name":"MainThread","isMain":true},{"key":"20411:20421","pid":20411,"tid":20421,"name":"AnyIO-Worker-1","isMain":false},{"key":"20411:20422","pid":20411,"tid":20422,"name":"AnyIO-Worker-2","isMain":false},{"key":"20412:20412","pid":20412,"tid":20412,"name":"MainThread","isMain":true},{"key":"20412:20431","pid":20412,"tid":20431,"name":"AnyIO-Worker-1","isMain":false}],"snapshots":[{"t":0,"ts":1796894418894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,146.4,4,48,9,"S",127.5,118.0],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":500,"ts":1796894419394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,146.6,4,48,9,"S",127.7,118.2],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":1000,"ts":1796894419894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,146.8,4,48,9,"S",127.9,118.4],"20412":[21.4,136.7,4,36,11,"R",118.3,109.1]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":1500,"ts":1796894420394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,147.0,4,48,9,"S",128.1,118.6],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":2000,"ts":1796894420894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,147.2,4,48,9,"S",128.3,118.8],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":2500,"ts":1796894421394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,147.5,4,48,9,"S",128.6,119.1],"20412":[3.1,135.9,4,36,11,"S",117.5,108.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":3000,"ts":1796894421894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,147.7,4,48,9,"S",128.8,119.3],"20412":[21.4,136.0,4,36,11,"R",117.6,108.4]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":3500,"ts":1796894422394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,147.9,4,48,9,"S",129.0,119.5],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":4000,"ts":1796894422894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,148.1,4,48,9,"S",129.2,119.7],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":4500,"ts":1796894423394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,148.3,4,48,9,"S",129.4,119.9],"20412":[3.1,135.2,4,36,11,"S",116.8,107.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":5000,"ts":1796894423894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,148.5,4,49,9,"S",129.6,120.1],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":5500,"ts":1796894424394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,148.7,4,49,9,"S",129.8,120.3],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":6000,"ts":1796894424894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,151.3,4,49,22,"R",132.4,122.9],"20412":[21.4,136.0,4,36,11,"R",117.6,108.4]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":6500,"ts":1796894425394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,151.5,4,49,22,"R",132.6,123.1],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":7000,"ts":1796894425894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,151.7,4,49,22,"R",132.8,123.3],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":7500,"ts":1796894426394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,152.0,4,49,22,"R",133.1,123.6],"20412":[3.1,135.2,4,36,11,"S",116.8,107.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":8000,"ts":1796894426894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,152.2,4,49,22,"R",133.3,123.8],"20412":[21.4,137.4,4,36,11,"R",119.0,109.8]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":8500,"ts":1796894427394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,152.4,4,49,22,"R",133.5,124.0],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":9000,"ts":1796894427894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,152.6,4,49,22,"R",133.7,124.2],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":9500,"ts":1796894428394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,152.8,4,49,22,"R",133.9,124.4],"20412":[3.1,134.5,4,36,11,"S",116.1,106.9]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":10000,"ts":1796894428894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,153.0,4,50,22,"R",134.1,124.6],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":10500,"ts":1796894429394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,153.2,4,50,22,"R",134.3,124.8],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":11000,"ts":1796894429894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,153.4,4,50,22,"R",134.5,125.0],"20412":[21.4,137.4,4,36,11,"R",119.0,109.8]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":11500,"ts":1796894430394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,153.6,4,50,22,"R",134.7,125.2],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":12000,"ts":1796894430894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,153.8,4,50,22,"R",134.9,125.4],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":12500,"ts":1796894431394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,154.1,4,50,22,"R",135.2,125.7],"20412":[3.1,134.5,4,36,11,"S",116.1,106.9]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":13000,"ts":1796894431894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,154.3,4,50,22,"R",135.4,125.9],"20412":[21.4,136.7,4,36,11,"R",118.3,109.1]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":13500,"ts":1796894432394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,154.5,4,50,22,"R",135.6,126.1],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":14000,"ts":1796894432894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,154.7,4,50,22,"R",135.8,126.3],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":14500,"ts":1796894433394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,154.9,4,50,22,"R",136.0,126.5],"20412":[3.1,135.9,4,36,11,"S",117.5,108.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":15000,"ts":1796894433894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,155.1,4,51,22,"R",136.2,126.7],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":15500,"ts":1796894434394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,155.3,4,51,22,"R",136.4,126.9],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":16000,"ts":1796894434894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,155.5,4,51,22,"R",136.6,127.1],"20412":[21.4,136.7,4,36,11,"R",118.3,109.1]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":16500,"ts":1796894435394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,155.7,4,51,22,"R",136.8,127.3],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":17000,"ts":1796894435894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,155.9,4,51,22,"R",137.0,127.5],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":17500,"ts":1796894436394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,156.2,4,51,22,"R",137.3,127.8],"20412":[3.1,135.9,4,36,11,"S",117.5,108.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":18000,"ts":1796894436894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,154.0,4,51,9,"S",135.1,125.6],"20412":[21.4,136.0,4,36,11,"R",117.6,108.4]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":18500,"ts":1796894437394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,154.2,4,51,9,"S",135.3,125.8],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":19000,"ts":1796894437894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,154.4,4,51,9,"S",135.5,126.0],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":19500,"ts":1796894438394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,154.6,4,51,9,"S",135.7,126.2],"20412":[3.1,135.2,4,36,11,"S",116.8,107.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":20000,"ts":1796894438894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,154.8,4,52,9,"S",135.9,126.4],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":20500,"ts":1796894439394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,155.0,4,52,9,"S",136.1,126.6],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":21000,"ts":1796894439894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,155.2,4,52,9,"S",136.3,126.8],"20412":[21.4,136.0,4,36,11,"R",117.6,108.4]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":21500,"ts":1796894440394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,155.4,4,52,9,"S",136.5,127.0],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":22000,"ts":1796894440894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,155.6,4,52,9,"S",136.7,127.2],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":22500,"ts":1796894441394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,155.8,4,52,9,"S",136.9,127.4],"20412":[3.1,135.2,4,36,11,"S",116.8,107.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":23000,"ts":1796894441894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,156.1,4,52,9,"S",137.2,127.7],"20412":[21.4,137.4,4,36,11,"R",119.0,109.8]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":23500,"ts":1796894442394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,156.3,4,52,9,"S",137.4,127.9],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":24000,"ts":1796894442894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,156.5,4,52,9,"S",137.6,128.1],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":24500,"ts":1796894443394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,156.7,4,52,9,"S",137.8,128.3],"20412":[3.1,134.5,4,36,11,"S",116.1,106.9]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":25000,"ts":1796894443894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,156.9,4,53,9,"S",138.0,128.5],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":25500,"ts":1796894444394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,157.1,4,53,9,"S",138.2,128.7],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":26000,"ts":1796894444894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,157.3,4,53,9,"S",138.4,128.9],"20412":[21.4,137.4,4,36,11,"R",119.0,109.8]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":26500,"ts":1796894445394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,157.5,4,53,9,"S",138.6,129.1],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":27000,"ts":1796894445894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,157.7,4,53,9,"S",138.8,129.3],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":27500,"ts":1796894446394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,158.0,4,53,9,"S",139.1,129.6],"20412":[3.1,134.5,4,36,11,"S",116.1,106.9]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":28000,"ts":1796894446894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,160.6,4,53,22,"R",141.7,132.2],"20412":[21.4,136.7,4,36,11,"R",118.3,109.1]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":28500,"ts":1796894447394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,160.8,4,53,22,"R",141.9,132.4],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":29000,"ts":1796894447894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,161.0,4,53,22,"R",142.1,132.6],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":29500,"ts":1796894448394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,161.2,4,53,22,"R",142.3,132.8],"20412":[3.1,135.9,4,36,11,"S",117.5,108.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":30000,"ts":1796894448894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,161.4,4,54,22,"R",142.5,133.0],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":30500,"ts":1796894449394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,161.6,4,54,22,"R",142.7,133.2],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":31000,"ts":1796894449894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,161.8,4,54,22,"R",142.9,133.4],"20412":[21.4,136.7,4,36,11,"R",118.3,109.1]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":31500,"ts":1796894450394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,162.0,4,54,22,"R",143.1,133.6],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":32000,"ts":1796894450894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,162.2,4,54,22,"R",143.3,133.8],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[15,16,17,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":32500,"ts":1796894451394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,162.5,4,54,22,"R",143.6,134.1],"20412":[3.1,135.9,4,36,11,"S",117.5,108.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":33000,"ts":1796894451894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,162.7,4,54,22,"R",143.8,134.3],"20412":[21.4,136.0,4,36,11,"R",117.6,108.4]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":33500,"ts":1796894452394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,162.9,4,54,22,"R",144.0,134.5],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":34000,"ts":1796894452894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,163.1,4,54,22,"R",144.2,134.7],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":34500,"ts":1796894453394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,163.3,4,54,22,"R",144.4,134.9],"20412":[3.1,135.2,4,36,11,"S",116.8,107.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":35000,"ts":1796894453894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,163.5,4,55,22,"R",144.6,135.1],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":35500,"ts":1796894454394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,163.7,4,55,22,"R",144.8,135.3],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":36000,"ts":1796894454894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,163.9,4,55,22,"R",145.0,135.5],"20412":[21.4,136.0,4,36,11,"R",117.6,108.4]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":36500,"ts":1796894455394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,164.1,4,55,22,"R",145.2,135.7],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":37000,"ts":1796894455894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,164.3,4,55,22,"R",145.4,135.9],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":37500,"ts":1796894456394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,164.6,4,55,22,"R",145.7,136.2],"20412":[3.1,135.2,4,36,11,"S",116.8,107.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":38000,"ts":1796894456894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,164.8,4,55,22,"R",145.9,136.4],"20412":[21.4,137.4,4,36,11,"R",119.0,109.8]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":38500,"ts":1796894457394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,165.0,4,55,22,"R",146.1,136.6],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":39000,"ts":1796894457894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,165.2,4,55,22,"R",146.3,136.8],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":39500,"ts":1796894458394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,165.4,4,55,22,"R",146.5,137.0],"20412":[3.1,134.5,4,36,11,"S",116.1,106.9]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":40000,"ts":1796894458894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,165.6,4,56,22,"R",146.7,137.2],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":40500,"ts":1796894459394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,165.8,4,56,22,"R",146.9,137.4],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":41000,"ts":1796894459894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,166.0,4,56,22,"R",147.1,137.6],"20412":[21.4,137.4,4,36,11,"R",119.0,109.8]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":41500,"ts":1796894460394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,166.2,4,56,22,"R",147.3,137.8],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":42000,"ts":1796894460894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,164.0,4,56,9,"S",145.1,135.6],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":42500,"ts":1796894461394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,164.2,4,56,9,"S",145.3,135.8],"20412":[3.1,134.5,4,36,11,"S",116.1,106.9]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":43000,"ts":1796894461894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,164.5,4,56,9,"S",145.6,136.1],"20412":[21.4,136.7,4,36,11,"R",118.3,109.1]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":43500,"ts":1796894462394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,164.7,4,56,9,"S",145.8,136.3],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":44000,"ts":1796894462894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,164.9,4,56,9,"S",146.0,136.5],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":44500,"ts":1796894463394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,165.1,4,56,9,"S",146.2,136.7],"20412":[3.1,135.9,4,36,11,"S",117.5,108.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":45000,"ts":1796894463894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,165.3,4,57,9,"S",146.4,136.9],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":45500,"ts":1796894464394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[28.5,165.5,4,57,9,"S",146.6,137.1],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[0,[20,21,22,11,12],0],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":46000,"ts":1796894464894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,165.7,4,57,9,"S",146.8,137.3],"20412":[21.4,136.7,4,36,11,"R",118.3,109.1]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":46500,"ts":1796894465394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,165.9,4,57,9,"S",147.0,137.5],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":47000,"ts":1796894465894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,166.1,4,57,9,"S",147.2,137.7],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":47500,"ts":1796894466394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,166.3,4,57,9,"S",147.4,137.9],"20412":[3.1,135.9,4,36,11,"S",117.5,108.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":48000,"ts":1796894466894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,169.0,4,57,22,"R",150.1,140.6],"20412":[21.4,136.0,4,36,11,"R",117.6,108.4]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":48500,"ts":1796894467394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,169.2,4,57,22,"R",150.3,140.8],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":49000,"ts":1796894467894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,169.4,4,57,22,"R",150.5,141.0],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":49500,"ts":1796894468394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,169.6,4,57,22,"R",150.7,141.2],"20412":[3.1,135.2,4,36,11,"S",116.8,107.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":50000,"ts":1796894468894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,169.8,4,58,22,"R",150.9,141.4],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":50500,"ts":1796894469394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,170.0,4,58,22,"R",151.1,141.6],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":51000,"ts":1796894469894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,170.2,4,58,22,"R",151.3,141.8],"20412":[21.4,136.0,4,36,11,"R",117.6,108.4]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":51500,"ts":1796894470394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,170.4,4,58,22,"R",151.5,142.0],"20412":[21.4,136.3,4,36,11,"R",117.9,108.7]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":52000,"ts":1796894470894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,170.6,4,58,22,"R",151.7,142.2],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":52500,"ts":1796894471394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,170.9,4,58,22,"R",152.0,142.5],"20412":[3.1,135.2,4,36,11,"S",116.8,107.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":53000,"ts":1796894471894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,171.1,4,58,22,"R",152.2,142.7],"20412":[21.4,137.4,4,36,11,"R",119.0,109.8]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":53500,"ts":1796894472394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,171.3,4,58,22,"R",152.4,142.9],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":54000,"ts":1796894472894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,171.5,4,58,22,"R",152.6,143.1],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":54500,"ts":1796894473394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,171.7,4,58,22,"R",152.8,143.3],"20412":[3.1,134.5,4,36,11,"S",116.1,106.9]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":55000,"ts":1796894473894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,171.9,4,59,22,"R",153.0,143.5],"20412":[3.1,134.9,4,36,11,"S",116.5,107.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[1,[13,14,5],2]}},{"t":55500,"ts":1796894474394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,172.1,4,59,22,"R",153.2,143.7],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":56000,"ts":1796894474894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,172.3,4,59,22,"R",153.4,143.9],"20412":[21.4,137.4,4,36,11,"R",119.0,109.8]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":56500,"ts":1796894475394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[64.2,172.5,4,59,22,"R",153.6,144.1],"20412":[21.4,137.8,4,36,11,"R",119.4,110.2]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[5,[23,24,11,18,12,19],4],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[3,[7,8],6]}},{"t":57000,"ts":1796894475894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,170.3,4,59,9,"S",151.4,141.9],"20412":[3.1,134.2,4,36,11,"S",115.8,106.6]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":57500,"ts":1796894476394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,170.6,4,59,9,"S",151.7,142.2],"20412":[3.1,134.5,4,36,11,"S",116.1,106.9]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":58000,"ts":1796894476894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,170.8,4,59,9,"S",151.9,142.4],"20412":[21.4,136.7,4,36,11,"R",118.3,109.1]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":58500,"ts":1796894477394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,171.0,4,59,9,"S",152.1,142.6],"20412":[21.4,137.1,4,36,11,"R",118.7,109.5]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[0,[9,10,11,12],0],"20412:20431":[1,[13,14,5],2]}},{"t":59000,"ts":1796894477894,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,171.2,4,59,9,"S",152.3,142.8],"20412":[3.1,135.6,4,36,11,"S",117.2,108.0]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[3,[7,8],6],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}},{"t":59500,"ts":1796894478394,"p":{"20410":[0.8,46.4,1,14,2,"S",22.6,10.8],"20411":[4.2,171.4,4,59,9,"S",152.5,143.0],"20412":[3.1,135.9,4,36,11,"S",117.5,108.3]},"th":{"20410:20410":[3,[0,1],6],"20411:20411":[3,[2,0,3],6],"20411:20421":[0,[4,5,6],0],"20411:20422":[3,[7,8],6],"20412:20412":[3,[2,0,3],6],"20412:20431":[3,[7,8],6]}}],"diagnostics":{"healthLevel":"critical","summaryHeadline":"发现严重性能瓶颈：FastAPI 主事件循环被同步操作阻塞","plainSummary":"在过去 60 秒对 FastAPI / ASGI（uvicorn）的无侵入观测中，共发现 1 项高危阻塞/热点告警。首要问题：Worker #20411 的 MainThread 在采样期间有 58.3% 的时间在 ASGI 事件循环中直接执行同步阻塞调用（app/api/orders.py:94 in sync_block_erp_lookup），导致同进程内所有并发异步请求被整体卡住。","findings":[{"id":"fastapi-event-loop-block-20411","severity":"critical","category":"event_loop_blocking","title":"FastAPI 主事件循环被同步操作阻塞","detail":"Worker #20411 的 MainThread 在采样期间有 58.3% 的时间在 ASGI 事件循环中直接执行同步阻塞调用（app/api/orders.py:94 in sync_block_erp_lookup），导致同进程内所有并发异步请求被整体卡住。","suggestion":"将同步 HTTP/DB 客户端替换为 httpx.AsyncClient / asyncpg 等异步驱动，或把该路由改为普通 def / 使用 asyncio.to_thread() 卸载到 AnyIO 线程池。","affectedPid":20411,"affectedThread":"20411:20411","ratioPct":58.3,"sampleFrame":"app/api/orders.py:94 in sync_block_erp_lookup"},{"id":"mem-accumulation-20411","severity":"critical","category":"memory_accumulation","title":"检测到内存持续堆积（+25.0 MB / 60s）","detail":"Worker #20411 真实私有内存持续单向上涨 +25.0 MB（估算增速 +25.2 MB/min），按当前速率存在 OOM 风险。","suggestion":"排查无上限全局缓存/字典、未关闭请求会话或 ORM 全量加载，立即为缓存添加 LRU/TTL 上限。","affectedPid":20411,"affectedThread":null,"ratioPct":14.6,"sampleFrame":"Worker #20411 RSS 146.4→171.4 MB"},{"id":"slow-db-20412-20431","severity":"warning","category":"slow_db_io","title":"数据库 SQL 查询占比较高","detail":"Worker #20412（AnyIO-Worker-1）在过去 60 秒内有 33.3% 的时间卡在数据库查询（app/services/order_repo.py:54 in query_recent_orders）。","suggestion":"排查慢 SQL 与缺失索引，Django 视图中使用 select_related/prefetch_related 消除 N+1 查询并检查连接池上限。","affectedPid":20412,"affectedThread":"20412:20431","ratioPct":33.3,"sampleFrame":"app/services/order_repo.py:54 in query_recent_orders"},{"id":"mem-duplicate-cow","severity":"warning","category":"memory_duplication","title":"多进程重复定义导致约 39 MB 冗余占用","detail":"2 个 Worker 进程平均 CoW 内存共享率仅 18.5%，服务表观 RSS 总和 353.7 MB，真实物理占用 PSS 为 292.6 MB，大量框架代码与静态配置在各 Worker 中重复驻留。","suggestion":"启用 Master 预加载（gunicorn --preload）并调用 gc.freeze()，或将静态大表迁出至共享内存/Redis。","affectedPid":20411,"affectedThread":null,"ratioPct":13.4,"sampleFrame":"2 Workers · CoW 共享率 18.5%"},{"id":"cpu-business-hotspot","severity":"info","category":"cpu_hotspot","title":"核心业务热点函数：get_order_detail_async()","detail":"函数 app/api/orders.py:29 (get_order_detail_async) 出现在 25.2% 的活跃调用栈中，是当前采样窗口内耗时最集中的业务执行路径。","suggestion":"优先审视该函数内部循环、算法复杂度或高频重复序列化/查询逻辑。","affectedPid":null,"affectedThread":null,"ratioPct":25.2,"sampleFrame":"app/api/orders.py:29 in get_order_detail_async"}],"hotspots":[{"frameId":0,"file":"fastapi/routing.py","func":"run_endpoint_function","line":191,"category":"框架处理","subTag":"FastAPI Route","selfSamples":0,"totalSamples":146,"pct":61.3},{"frameId":1,"file":"uvicorn/protocols/http/h11_impl.py","func":"run_asgi","line":408,"category":"框架处理","subTag":"Uvicorn ASGI","selfSamples":0,"totalSamples":146,"pct":61.3},{"frameId":2,"file":"starlette/concurrency.py","func":"run_in_threadpool","line":41,"category":"框架处理","subTag":"AnyIO ThreadPool","selfSamples":0,"totalSamples":92,"pct":38.7},{"frameId":3,"file":"starlette/routing.py","func":"app","line":76,"category":"框架处理","subTag":"Starlette Router","selfSamples":0,"totalSamples":70,"pct":29.4},{"frameId":4,"file":"app/api/orders.py","func":"get_order_detail_async","line":29,"category":"业务代码","subTag":"FastAPI Route","selfSamples":60,"totalSamples":60,"pct":25.2},{"frameId":5,"file":"fastapi/dependencies/utils.py","func":"solve_dependencies","line":598,"category":"框架处理","subTag":"FastAPI Depends","selfSamples":0,"totalSamples":60,"pct":25.2},{"frameId":6,"file":"app/services/order_serializer.py","func":"build_invoice_pdf","line":128,"category":"业务代码","subTag":"业务服务层","selfSamples":52,"totalSamples":52,"pct":21.8},{"frameId":7,"file":"anyio/_backends/_asyncio.py","func":"run_sync_in_worker_thread","line":2144,"category":"框架处理","subTag":"AnyIO ThreadPool","selfSamples":0,"totalSamples":52,"pct":21.8},{"frameId":8,"file":"app/services/order_repo.py","func":"query_recent_orders","line":54,"category":"业务代码","subTag":"业务服务层","selfSamples":0,"totalSamples":40,"pct":16.8},{"frameId":9,"file":"asyncpg/connection.py","func":"fetch","line":634,"category":"数据库 IO","subTag":"数据库 SQL IO","selfSamples":40,"totalSamples":40,"pct":16.8},{"frameId":10,"file":"app/api/orders.py","func":"sync_block_erp_lookup","line":94,"category":"业务代码","subTag":"FastAPI Route","selfSamples":0,"totalSamples":37,"pct":15.5},{"frameId":11,"file":"time.sleep","func":"sleep","line":1,"category":"网络/磁盘 IO","subTag":"同步 Sleep 阻塞","selfSamples":37,"totalSamples":37,"pct":15.5},{"frameId":12,"file":"app/api/orders.py","func":"sync_block_erp_lookup","line":87,"category":"业务代码","subTag":"FastAPI Route","selfSamples":0,"totalSamples":33,"pct":13.9},{"frameId":13,"file":"urllib3/connectionpool.py","func":"urlopen","line":789,"category":"网络/磁盘 IO","subTag":"网络/HTTP IO","selfSamples":33,"totalSamples":33,"pct":13.9},{"frameId":14,"file":"requests/sessions.py","func":"send","line":703,"category":"网络/磁盘 IO","subTag":"网络/HTTP IO","selfSamples":0,"totalSamples":33,"pct":13.9}]},"memory":{"summary":{"totalRssMb":353.7,"realPssMb":292.6,"totalUssMb":262.1,"sharedCowSavedMb":61.1,"rssInflationPct":20.9,"anonMb":230.6,"fileBackedMb":123.1,"swapMb":0.0,"windowDeltaMb":26.7,"growthRateMbPerMin":26.9,"cowEfficiencyPct":25.9,"duplicateWasteMb":39.3,"accumulationMb":45.0,"dominantPattern":"accumulation_and_duplicate","verdictHeadline":"同时存在「内存持续堆积」与「多进程重复定义」","verdictDetail":"服务真实物理内存占用（PSS）为 292.6 MB（表观 RSS 叠加 353.7 MB，已自动扣除 61.1 MB 共享页重复计算）。采样窗口内净增 +26.7 MB，且多 Worker 间存在约 39.3 MB 的重复私有副本。","dataSource":"采样窗口 PSS / USS / CoW 内存拓扑分析"},"processes":[{"pid":20410,"role":"Master","cmdline":"python3 -m uvicorn app.main:app --host 0.0.0.0 --workers 2","rssMb":46.4,"pssMb":22.6,"ussMb":10.8,"sharedMb":35.6,"privateDirtyMb":9.9,"anonMb":9.5,"fileBackedMb":36.9,"swapMb":0.0,"startRssMb":46.4,"endRssMb":46.4,"peakRssMb":46.4,"deltaMb":0.0,"growthRateMbPerMin":0.0,"cowRatioPct":76.7,"openFds":14,"tcpConns":2,"numThreads":1,"patternCode":"baseline_master","patternLabel":"主控基线共享页"},{"pid":20411,"role":"Worker","cmdline":"python3 -m uvicorn app.main:app --worker-id 1","rssMb":171.4,"pssMb":152.5,"ussMb":143.0,"sharedMb":28.4,"privateDirtyMb":131.6,"anonMb":125.8,"fileBackedMb":45.6,"swapMb":0.0,"startRssMb":146.4,"endRssMb":171.4,"peakRssMb":172.5,"deltaMb":25.0,"growthRateMbPerMin":25.2,"cowRatioPct":16.6,"openFds":59,"tcpConns":9,"numThreads":4,"patternCode":"accumulation","patternLabel":"内存持续堆积"},{"pid":20412,"role":"Worker","cmdline":"python3 -m uvicorn app.main:app --worker-id 2","rssMb":135.9,"pssMb":117.5,"ussMb":108.3,"sharedMb":27.6,"privateDirtyMb":99.6,"anonMb":95.3,"fileBackedMb":40.6,"swapMb":0.0,"startRssMb":134.2,"endRssMb":135.9,"peakRssMb":137.8,"deltaMb":1.7,"growthRateMbPerMin":1.7,"cowRatioPct":20.3,"openFds":36,"tcpConns":11,"numThreads":4,"patternCode":"duplicate_definition","patternLabel":"多进程重复定义 / CoW 失效"}],"categories":[{"name":"内存持续堆积 / 滞留对象","sizeMb":45.0,"pct":15.4,"patternCode":"accumulation","color":"#F43F5E","description":"随时间单向增长的未释放缓存、大结果集或连接缓冲"},{"name":"多进程重复定义 / CoW 副本","sizeMb":39.3,"pct":13.4,"patternCode":"duplicate_definition","color":"#F59E0B","description":"未共享而由各 Worker 私有拷贝的模块、Schema 与只读表"},{"name":"Python 常驻堆与业务基线","sizeMb":123.6,"pct":42.2,"patternCode":"baseline_heap","color":"#10B981","description":"正常的模块代码对象、符号表与业务常驻对象"},{"name":"原生 C 扩展与运行时 (.so)","sizeMb":71.4,"pct":24.4,"patternCode":"native_extension","color":"#A78BFA","description":"libpython、数据库/加密/序列化 C 扩展文件映射"},{"name":"线程栈与 FD/TCP 缓冲","sizeMb":13.3,"pct":4.5,"patternCode":"io_buffer","color":"#71717A","description":"线程调用栈、打开文件句柄及网络连接缓冲区"}],"consumers":[{"id":"mem-accum-20411","name":"未设上限的内存缓存与同步请求缓冲堆积","location":"app/services/order_serializer.py:128 in build_invoice_pdf()","owner":"[Worker] PID 20411","sizeMb":45.0,"deltaMb":25.0,"pct":15.4,"patternCode":"accumulation","patternLabel":"内存堆积","evidence":"Worker #20411 私有脏页在 60s 内持续单向净增 +25.0 MB（速率 +25.2 MB/min），增长区间与 app/services/order_serializer.py:128 in build_invoice_pdf() 活跃高度重合，典型表现为全局 dict/list 缓存只增不减或未关闭响应/会话对象滞留。","suggestion":"为全局缓存增加 TTL 与 maxsize（如 cachetools.TTLCache），复用单个异步连接池并在请求结束后显式释放大响应体。"},{"id":"mem-dup-fastapi-workers","name":"多 Worker 各自独立初始化 FastAPI 路由、Pydantic Schema 与依赖树（×2 份）","location":"uvicorn --workers 多进程独立 import app.main:app","owner":"2 个 Worker 进程","sizeMb":39.3,"deltaMb":0.0,"pct":13.4,"patternCode":"duplicate_definition","patternLabel":"重复定义 / CoW 失效","evidence":"Uvicorn --workers 模式采用 spawn/独立导入，2 个 Worker 共享页占比仅 18.5%，每个进程都私有保存一份完整的路由表、Pydantic 模型定义与业务只读词典/配置对象。","suggestion":"优先排查模块级大字典/本地静态数据是否重复加载；高并发部署可改用 gunicorn -k uvicorn.workers.UvicornWorker --preload + gc.freeze() 共享只读页。"},{"id":"mem-py-heap-baseline","name":"Python 解释器对象堆、字节码 (.pyc) 与 pymalloc Arena 预留区","location":"[heap] / anonymous pymalloc arenas (256KB pools)","owner":"全部 3 个进程","sizeMb":123.6,"deltaMb":0.0,"pct":42.2,"patternCode":"baseline_heap","patternLabel":"常驻基线 / 堆预留","evidence":"包含模块符号表、函数代码对象、字符串驻留池及 pymalloc 分配器保留的空闲池，属于服务正常处理请求的常驻堆空间。","suggestion":"如长期高负载后空闲内存居高不下，可在 Gunicorn 配置 --max-requests 与 --max-requests-jitter 定期平滑轮换 Worker。"},{"id":"mem-native-runtime","name":"Python 解释器与原生 C 扩展库（libpython3.11.so / pydantic_core / uvloop / libssl / glibc）","location":"文件映射只读代码段与 C 运行时 (.so)","owner":"全部 3 个进程共享","sizeMb":71.4,"deltaMb":0.0,"pct":24.4,"patternCode":"native_extension","patternLabel":"原生扩展 / 运行时","evidence":"共占用约 71.4 MB 真实物理内存（PSS），其中约 61.1 MB 已通过操作系统页表共享，未重复计费。","suggestion":"属正常运行时与框架底座占用，无需过度优化；可通过精简无用第三方依赖略微降低常驻基线。"},{"id":"mem-threads-io-buffers","name":"线程栈、Open FDs (109) 与 TCP 连接读写缓冲 (22)","location":"[stack] / socket \u0026 epoll buffers / 连接池","owner":"共 9 条线程","sizeMb":13.3,"deltaMb":0.0,"pct":4.5,"patternCode":"io_buffer","patternLabel":"线程栈与 IO 缓冲","evidence":"当前服务维护 9 条活跃/池化线程、109 个打开文件描述符与 22 个网络连接，伴随数据库连接池、HTTP Keep-Alive 缓冲及内核/用户态读写缓冲区占用。","suggestion":"合理设置线程池上限与 DB/HTTP 连接池最大连接数，及时关闭不再使用的文件句柄与长连接。"}],"timeline":[{"snapIdx":0,"t":0,"rssMb":327.0,"pssMb":265.9,"ussMb":235.4,"byPid":{"20410":46.4,"20411":146.4,"20412":134.2}},{"snapIdx":2,"t":1000,"rssMb":329.9,"pssMb":268.8,"ussMb":238.3,"byPid":{"20410":46.4,"20411":146.8,"20412":136.7}},{"snapIdx":4,"t":2000,"rssMb":329.2,"pssMb":268.1,"ussMb":237.6,"byPid":{"20410":46.4,"20411":147.2,"20412":135.6}},{"snapIdx":6,"t":3000,"rssMb":330.1,"pssMb":269.0,"ussMb":238.5,"byPid":{"20410":46.4,"20411":147.7,"20412":136.0}},{"snapIdx":8,"t":4000,"rssMb":329.4,"pssMb":268.3,"ussMb":237.8,"byPid":{"20410":46.4,"20411":148.1,"20412":134.9}},{"snapIdx":10,"t":5000,"rssMb":330.5,"pssMb":269.4,"ussMb":238.9,"byPid":{"20410":46.4,"20411":148.5,"20412":135.6}},{"snapIdx":12,"t":6000,"rssMb":333.7,"pssMb":272.6,"ussMb":242.1,"byPid":{"20410":46.4,"20411":151.3,"20412":136.0}},{"snapIdx":14,"t":7000,"rssMb":333.0,"pssMb":271.9,"ussMb":241.4,"byPid":{"20410":46.4,"20411":151.7,"20412":134.9}},{"snapIdx":16,"t":8000,"rssMb":336.0,"pssMb":274.9,"ussMb":244.4,"byPid":{"20410":46.4,"20411":152.2,"20412":137.4}},{"snapIdx":18,"t":9000,"rssMb":333.2,"pssMb":272.1,"ussMb":241.6,"byPid":{"20410":46.4,"20411":152.6,"20412":134.2}},{"snapIdx":20,"t":10000,"rssMb":334.3,"pssMb":273.2,"ussMb":242.7,"byPid":{"20410":46.4,"20411":153.0,"20412":134.9}},{"snapIdx":22,"t":11000,"rssMb":337.2,"pssMb":276.1,"ussMb":245.6,"byPid":{"20410":46.4,"20411":153.4,"20412":137.4}},{"snapIdx":24,"t":12000,"rssMb":334.4,"pssMb":273.3,"ussMb":242.8,"byPid":{"20410":46.4,"20411":153.8,"20412":134.2}},{"snapIdx":26,"t":13000,"rssMb":337.4,"pssMb":276.3,"ussMb":245.8,"byPid":{"20410":46.4,"20411":154.3,"20412":136.7}},{"snapIdx":28,"t":14000,"rssMb":336.7,"pssMb":275.6,"ussMb":245.1,"byPid":{"20410":46.4,"20411":154.7,"20412":135.6}},{"snapIdx":30,"t":15000,"rssMb":335.7,"pssMb":274.6,"ussMb":244.1,"byPid":{"20410":46.4,"20411":155.1,"20412":134.2}},{"snapIdx":32,"t":16000,"rssMb":338.6,"pssMb":277.5,"ussMb":247.0,"byPid":{"20410":46.4,"20411":155.5,"20412":136.7}},{"snapIdx":34,"t":17000,"rssMb":337.9,"pssMb":276.8,"ussMb":246.3,"byPid":{"20410":46.4,"20411":155.9,"20412":135.6}},{"snapIdx":36,"t":18000,"rssMb":336.4,"pssMb":275.3,"ussMb":244.8,"byPid":{"20410":46.4,"20411":154.0,"20412":136.0}},{"snapIdx":38,"t":19000,"rssMb":335.7,"pssMb":274.6,"ussMb":244.1,"byPid":{"20410":46.4,"20411":154.4,"20412":134.9}},{"snapIdx":40,"t":20000,"rssMb":336.8,"pssMb":275.7,"ussMb":245.2,"byPid":{"20410":46.4,"20411":154.8,"20412":135.6}},{"snapIdx":42,"t":21000,"rssMb":337.6,"pssMb":276.5,"ussMb":246.0,"byPid":{"20410":46.4,"20411":155.2,"20412":136.0}},{"snapIdx":44,"t":22000,"rssMb":336.9,"pssMb":275.8,"ussMb":245.3,"byPid":{"20410":46.4,"20411":155.6,"20412":134.9}},{"snapIdx":46,"t":23000,"rssMb":339.9,"pssMb":278.8,"ussMb":248.3,"byPid":{"20410":46.4,"20411":156.1,"20412":137.4}},{"snapIdx":48,"t":24000,"rssMb":337.1,"pssMb":276.0,"ussMb":245.5,"byPid":{"20410":46.4,"20411":156.5,"20412":134.2}},{"snapIdx":50,"t":25000,"rssMb":338.2,"pssMb":277.1,"ussMb":246.6,"byPid":{"20410":46.4,"20411":156.9,"20412":134.9}},{"snapIdx":52,"t":26000,"rssMb":341.1,"pssMb":280.0,"ussMb":249.5,"byPid":{"20410":46.4,"20411":157.3,"20412":137.4}},{"snapIdx":54,"t":27000,"rssMb":338.3,"pssMb":277.2,"ussMb":246.7,"byPid":{"20410":46.4,"20411":157.7,"20412":134.2}},{"snapIdx":56,"t":28000,"rssMb":343.7,"pssMb":282.6,"ussMb":252.1,"byPid":{"20410":46.4,"20411":160.6,"20412":136.7}},{"snapIdx":58,"t":29000,"rssMb":343.0,"pssMb":281.9,"ussMb":251.4,"byPid":{"20410":46.4,"20411":161.0,"20412":135.6}},{"snapIdx":60,"t":30000,"rssMb":342.0,"pssMb":280.9,"ussMb":250.4,"byPid":{"20410":46.4,"20411":161.4,"20412":134.2}},{"snapIdx":62,"t":31000,"rssMb":344.9,"pssMb":283.8,"ussMb":253.3,"byPid":{"20410":46.4,"20411":161.8,"20412":136.7}},{"snapIdx":64,"t":32000,"rssMb":344.2,"pssMb":283.1,"ussMb":252.6,"byPid":{"20410":46.4,"20411":162.2,"20412":135.6}},{"snapIdx":66,"t":33000,"rssMb":345.1,"pssMb":284.0,"ussMb":253.5,"byPid":{"20410":46.4,"20411":162.7,"20412":136.0}},{"snapIdx":68,"t":34000,"rssMb":344.4,"pssMb":283.3,"ussMb":252.8,"byPid":{"20410":46.4,"20411":163.1,"20412":134.9}},{"snapIdx":70,"t":35000,"rssMb":345.5,"pssMb":284.4,"ussMb":253.9,"byPid":{"20410":46.4,"20411":163.5,"20412":135.6}},{"snapIdx":72,"t":36000,"rssMb":346.3,"pssMb":285.2,"ussMb":254.7,"byPid":{"20410":46.4,"20411":163.9,"20412":136.0}},{"snapIdx":74,"t":37000,"rssMb":345.6,"pssMb":284.5,"ussMb":254.0,"byPid":{"20410":46.4,"20411":164.3,"20412":134.9}},{"snapIdx":76,"t":38000,"rssMb":348.6,"pssMb":287.5,"ussMb":257.0,"byPid":{"20410":46.4,"20411":164.8,"20412":137.4}},{"snapIdx":78,"t":39000,"rssMb":345.8,"pssMb":284.7,"ussMb":254.2,"byPid":{"20410":46.4,"20411":165.2,"20412":134.2}},{"snapIdx":80,"t":40000,"rssMb":346.9,"pssMb":285.8,"ussMb":255.3,"byPid":{"20410":46.4,"20411":165.6,"20412":134.9}},{"snapIdx":82,"t":41000,"rssMb":349.8,"pssMb":288.7,"ussMb":258.2,"byPid":{"20410":46.4,"20411":166.0,"20412":137.4}},{"snapIdx":84,"t":42000,"rssMb":344.6,"pssMb":283.5,"ussMb":253.0,"byPid":{"20410":46.4,"20411":164.0,"20412":134.2}},{"snapIdx":86,"t":43000,"rssMb":347.6,"pssMb":286.5,"ussMb":256.0,"byPid":{"20410":46.4,"20411":164.5,"20412":136.7}},{"snapIdx":88,"t":44000,"rssMb":346.9,"pssMb":285.8,"ussMb":255.3,"byPid":{"20410":46.4,"20411":164.9,"20412":135.6}},{"snapIdx":90,"t":45000,"rssMb":345.9,"pssMb":284.8,"ussMb":254.3,"byPid":{"20410":46.4,"20411":165.3,"20412":134.2}},{"snapIdx":92,"t":46000,"rssMb":348.8,"pssMb":287.7,"ussMb":257.2,"byPid":{"20410":46.4,"20411":165.7,"20412":136.7}},{"snapIdx":94,"t":47000,"rssMb":348.1,"pssMb":287.0,"ussMb":256.5,"byPid":{"20410":46.4,"20411":166.1,"20412":135.6}},{"snapIdx":96,"t":48000,"rssMb":351.4,"pssMb":290.3,"ussMb":259.8,"byPid":{"20410":46.4,"20411":169.0,"20412":136.0}},{"snapIdx":98,"t":49000,"rssMb":350.7,"pssMb":289.6,"ussMb":259.1,"byPid":{"20410":46.4,"20411":169.4,"20412":134.9}},{"snapIdx":100,"t":50000,"rssMb":351.8,"pssMb":290.7,"ussMb":260.2,"byPid":{"20410":46.4,"20411":169.8,"20412":135.6}},{"snapIdx":102,"t":51000,"rssMb":352.6,"pssMb":291.5,"ussMb":261.0,"byPid":{"20410":46.4,"20411":170.2,"20412":136.0}},{"snapIdx":104,"t":52000,"rssMb":351.9,"pssMb":290.8,"ussMb":260.3,"byPid":{"20410":46.4,"20411":170.6,"20412":134.9}},{"snapIdx":106,"t":53000,"rssMb":354.9,"pssMb":293.8,"ussMb":263.3,"byPid":{"20410":46.4,"20411":171.1,"20412":137.4}},{"snapIdx":108,"t":54000,"rssMb":352.1,"pssMb":291.0,"ussMb":260.5,"byPid":{"20410":46.4,"20411":171.5,"20412":134.2}},{"snapIdx":110,"t":55000,"rssMb":353.2,"pssMb":292.1,"ussMb":261.6,"byPid":{"20410":46.4,"20411":171.9,"20412":134.9}},{"snapIdx":112,"t":56000,"rssMb":356.1,"pssMb":295.0,"ussMb":264.5,"byPid":{"20410":46.4,"20411":172.3,"20412":137.4}},{"snapIdx":114,"t":57000,"rssMb":350.9,"pssMb":289.8,"ussMb":259.3,"byPid":{"20410":46.4,"20411":170.3,"20412":134.2}},{"snapIdx":116,"t":58000,"rssMb":353.9,"pssMb":292.8,"ussMb":262.3,"byPid":{"20410":46.4,"20411":170.8,"20412":136.7}},{"snapIdx":118,"t":59000,"rssMb":353.2,"pssMb":292.1,"ussMb":261.6,"byPid":{"20410":46.4,"20411":171.2,"20412":135.6}},{"snapIdx":119,"t":59500,"rssMb":353.7,"pssMb":292.6,"ussMb":262.1,"byPid":{"20410":46.4,"20411":171.4,"20412":135.9}}]}}</script>
+<script>
+(function() {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("pyxray-data").textContent || "{}");
+  var STRINGS = DATA.strings || [];
+  var FRAMES = DATA.frames || [];
+  var PROCESSES = DATA.processes || [];
+  var THREADS = DATA.threads || [];
+  var SNAPSHOTS = DATA.snapshots || [];
+  var META = DATA.meta || {};
+  var DIAG = DATA.diagnostics || { findings: [], hotspots: [] };
+  var MEMORY = DATA.memory || null;
+  var memoryFilter = "all";
+
+  var STATE_LABELS = ["CPU运行中", "IO等待", "锁等待", "空闲Idle", "疑似卡死", "事件循环阻塞"];
+  var CAT_COLORS = { 0: "#10b981", 1: "#60a5fa", 2: "#f59e0b", 3: "#f59e0b", 4: "#f43f5e", 5: "#52525b", 6: "#232329" };
+  var CAT_CLASS = { 0: "biz", 1: "fw", 2: "io", 3: "io", 4: "lock", 5: "std", 6: "std" };
+
+  var currentIndex = 0;
+  var selectedThreadKey = null;
+  var playing = false;
+  var speed = 1;
+  var loop = true;
+  var timer = null;
+  var searchQuery = "";
+  var activeOnly = false;
+  var businessOnly = false;
+  var expandedStdlib = {};
+  var flameRootFilter = "";
+
+  // Start on first interesting alert frame if present
+  for (var si = 0; si < SNAPSHOTS.length; si++) {
+    var thMap = SNAPSHOTS[si].th || {};
+    var foundHot = Object.keys(thMap).some(function(k) {
+      var st = thMap[k][0];
+      return st === 5 || st === 4 || st === 2;
+    });
+    if (foundHot) { currentIndex = si; break; }
+  }
+  for (var fi = 0; fi < (DIAG.findings || []).length; fi++) {
+    if (DIAG.findings[fi].affectedThread) { selectedThreadKey = DIAG.findings[fi].affectedThread; break; }
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function decodeFrame(fid) {
+    var f = FRAMES[fid];
+    if (!f) return { id: fid, file: "", func: "<unknown>", line: 0, cat: 5, subTag: "" };
+    return { id: fid, file: STRINGS[f[0]] || "", func: STRINGS[f[1]] || "", line: f[2] || 0, cat: f[3] != null ? f[3] : 5, subTag: STRINGS[f[4]] || "" };
+  }
+
+  function fmtSec(ms) { return (ms / 1000).toFixed(1) + "s"; }
+
+  function cellColor(st, domCat) {
+    if (st === 2 || st === 4 || st === 5) return "#f43f5e";
+    if (st === 3) return "#232329";
+    return CAT_COLORS[domCat] || "#3f3f46";
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    var rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function renderHeroAndDiag() {
+    var banner = document.getElementById("diagBanner");
+    var lvl = DIAG.healthLevel || "healthy";
+    banner.className = "card hero-verdict " + lvl;
+    var lvlClass = lvl === "critical" ? "level-critical" : (lvl === "warning" ? "level-warning" : "level-healthy");
+    var lvlText = lvl === "critical" ? "高危性能告警" : (lvl === "warning" ? "存在瓶颈提示" : "运行状态健康");
+
+    var comp = META.compressionStats || {};
+    var savedPct = comp.rawFrameRefs ? ((1 - comp.uniqueFrames / comp.rawFrameRefs) * 100).toFixed(1) + "%" : "-";
+    var critCnt = (DIAG.findings || []).filter(function(f) { return f.severity === "critical"; }).length;
+
+    var cardsHtml = (DIAG.findings || []).slice(0, 6).map(function(f) {
+      var isC = f.severity === "critical";
+      var isW = f.severity === "warning";
+      var sevTxt = isC ? "高危" : (isW ? "告警" : "提示");
+      var sevCls = isC ? "level-critical" : (isW ? "level-warning" : "level-healthy");
+      var barCol = isC ? "#f43f5e" : (isW ? "#f59e0b" : "#10b981");
+      var pct = Math.max(4, Math.min(100, f.ratioPct || 0));
+      var jumpHtml = f.affectedThread
+        ? "<button class='jump-btn' data-jump='" + esc(f.affectedThread) + "'>定位 ↗</button>"
+        : ((f.category === "memory_accumulation" || f.category === "memory_duplication")
+          ? "<button class='jump-btn' data-open-mem='1'>内存剖析 ↗</button>"
+          : "");
+      return "<article class='finding-card'>" +
+        "<div>" +
+        "<div class='finding-head'><span>" + esc(f.title) + "</span><span class='mono " + sevCls + "' style='white-space:nowrap;'>" + sevTxt + (f.ratioPct ? " · " + f.ratioPct + "%" : "") + "</span></div>" +
+        (f.ratioPct ? "<div class='meter'><div class='meter-fill' style='width:" + pct + "%;background:" + barCol + "'></div></div>" : "") +
+        "<p class='finding-detail'>" + esc(f.detail) + "</p>" +
+        "</div>" +
+        "<div class='finding-foot'><span style='overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' title='建议：" + esc(f.suggestion) + "'><span style='color:#71717a;'>建议 · </span>" + esc(f.suggestion) + "</span>" + jumpHtml + "</div>" +
+        "</article>";
+    }).join("");
+
+    var memSum = MEMORY && MEMORY.summary ? MEMORY.summary : null;
+    var kpi4Html = memSum
+      ? "<div class='kpi-cell'><div class='kpi-label'>真实内存 (PSS)</div><div class='kpi-val mono'>" + esc(memSum.realPssMb.toFixed(1)) + " MB</div><div class='kpi-sub mono'>表观 RSS " + esc(Math.round(memSum.totalRssMb)) + "M" + (memSum.windowDeltaMb >= 2 ? " <span class='level-critical'>+" + esc(memSum.windowDeltaMb.toFixed(1)) + "M</span>" : "") + "</div></div>"
+      : "<div class='kpi-cell'><div class='kpi-label'>栈帧去重</div><div class='kpi-val mono'>" + esc(savedPct) + "</div><div class='kpi-sub mono'>" + esc(comp.uniqueFrames || 0) + "/" + esc(comp.rawFrameRefs || 0) + "</div></div>";
+
+    banner.innerHTML =
+      "<div class='hero-top'>" +
+      "<div class='hero-left'>" +
+      "<div class='hero-meta'>" +
+      "<span class='" + lvlClass + "' style='font-weight:600;'>" + lvlText + "</span><span class='sep'>·</span>" +
+      "<span style='color:#d4d4d8;'>" + esc(META.framework) + "</span><span class='sep'>·</span>" +
+      "<span>" + esc(META.serverType) + "</span><span class='sep'>·</span>" +
+      "<span>" + esc(META.discoveryMode) + " 自动发现</span><span class='sep'>·</span>" +
+      "<span class='mono'>Python " + esc(META.pythonVersion) + "</span>" +
+      "</div>" +
+      "<h1 class='hero-title'>" + esc(META.serviceName) + " — " + esc(DIAG.summaryHeadline || "诊断概览") + "</h1>" +
+      "<p class='hero-summary'>" + esc(DIAG.plainSummary || "") + "</p>" +
+      "</div>" +
+      "<div class='kpi-strip'>" +
+      "<div class='kpi-cell'><div class='kpi-label'>采样窗口</div><div class='kpi-val mono'>" + esc(META.durationSec) + "s</div><div class='kpi-sub mono'>" + esc(META.totalSnapshots) + " 帧快照</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>进程 / 线程</div><div class='kpi-val mono'>" + esc(META.processCount) + " / " + esc(META.totalThreadCount) + "</div><div class='kpi-sub'>完整进程树</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>高危告警</div><div class='kpi-val mono " + (critCnt > 0 ? "level-critical" : "level-healthy") + "'>" + critCnt + " 项</div><div class='kpi-sub'>共 " + (DIAG.findings || []).length + " 条诊断</div></div>" +
+      kpi4Html +
+      "</div></div>" +
+      (cardsHtml ? "<div class='findings-grid'>" + cardsHtml + "</div>" : "");
+
+    banner.querySelectorAll("[data-jump]").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        var tk = btn.getAttribute("data-jump");
+        selectedThreadKey = tk;
+        switchTab("replay");
+        for (var i = 0; i < SNAPSHOTS.length; i++) {
+          var e = SNAPSHOTS[i].th[tk];
+          if (e && e[0] !== 3) { stopPlayback(); setIndex(i); break; }
+        }
+      });
+    });
+    banner.querySelectorAll("[data-open-mem]").forEach(function(btn) {
+      btn.addEventListener("click", function() { switchTab("memory"); });
+    });
+  }
+
+  var canvas = document.getElementById("swimlaneCanvas");
+  var ctx = canvas.getContext("2d");
+  var LEFT_LABEL_W = 248;
+  var ROW_H = 34;
+  var TOP_AXIS_H = 34;
+
+  function drawSwimlane() {
+    if (!ctx) return;
+    var wrap = canvas.parentElement;
+    var cssW = Math.max(760, wrap.clientWidth - 2);
+    var cssH = TOP_AXIS_H + Math.max(1, THREADS.length) * ROW_H + 12;
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(cssW * dpr);
+    canvas.height = Math.floor(cssH * dpr);
+    canvas.style.width = cssW + "px";
+    canvas.style.height = cssH + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    ctx.fillStyle = "#0a0a0d";
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    var plotW = cssW - LEFT_LABEL_W - 22;
+    var n = Math.max(1, SNAPSHOTS.length);
+    var cellW = plotW / n;
+    var maxMs = SNAPSHOTS.length ? SNAPSHOTS[SNAPSHOTS.length - 1].t : 0;
+
+    ctx.fillStyle = "#111114";
+    ctx.fillRect(0, 0, cssW, TOP_AXIS_H);
+    ctx.strokeStyle = "rgba(255,255,255,0.07)";
+    ctx.beginPath();
+    ctx.moveTo(0, TOP_AXIS_H - 0.5); ctx.lineTo(cssW, TOP_AXIS_H - 0.5);
+    ctx.moveTo(LEFT_LABEL_W - 8.5, 0); ctx.lineTo(LEFT_LABEL_W - 8.5, cssH);
+    ctx.stroke();
+
+    ctx.fillStyle = "#71717a";
+    ctx.font = "500 11px " + getComputedStyle(document.body).getPropertyValue("--sans");
+    ctx.fillText("进程 / 线程泳道", 16, 21);
+
+    var ticks = 6;
+    for (var tk = 0; tk <= ticks; tk++) {
+      var x = LEFT_LABEL_W + (plotW * tk) / ticks;
+      var tVal = (maxMs * tk) / ticks;
+      ctx.fillStyle = "#71717a";
+      ctx.font = "400 11px " + getComputedStyle(document.body).getPropertyValue("--mono");
+      ctx.fillText(fmtSec(tVal), Math.min(cssW - 44, x + 3), 21);
+      ctx.strokeStyle = "rgba(255,255,255,0.04)";
+      ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, TOP_AXIS_H); ctx.lineTo(Math.round(x) + 0.5, cssH); ctx.stroke();
+    }
+
+    var procRole = {};
+    PROCESSES.forEach(function(p) { procRole[p.pid] = p.role; });
+
+    for (var r = 0; r < THREADS.length; r++) {
+      var th = THREADS[r];
+      var y = TOP_AXIS_H + r * ROW_H;
+      var isSel = selectedThreadKey === th.key;
+      if (isSel) { ctx.fillStyle = "rgba(255,255,255,0.045)"; ctx.fillRect(0, y, cssW, ROW_H); }
+      else if (r % 2 === 1) { ctx.fillStyle = "rgba(255,255,255,0.012)"; ctx.fillRect(0, y, cssW, ROW_H); }
+
+      ctx.strokeStyle = "rgba(255,255,255,0.035)";
+      ctx.beginPath(); ctx.moveTo(0, y + ROW_H - 0.5); ctx.lineTo(cssW, y + ROW_H - 0.5); ctx.stroke();
+
+      var rShort = procRole[th.pid] === "Master" ? "M" : "W";
+      ctx.fillStyle = rShort === "M" ? "#71717a" : "#a1a1aa";
+      ctx.font = "500 11px " + getComputedStyle(document.body).getPropertyValue("--mono");
+      ctx.fillText("#" + th.pid + " " + rShort, 16, y + 21);
+
+      var tName = th.name.length > 19 ? th.name.slice(0, 18) + "…" : th.name;
+      ctx.fillStyle = isSel ? "#fafafa" : (th.isMain ? "#e4e4e7" : "#a1a1aa");
+      ctx.font = (th.isMain || isSel ? "600 " : "400 ") + "11.5px " + getComputedStyle(document.body).getPropertyValue("--mono");
+      ctx.fillText(tName, 92, y + 21);
+
+      var segStart = 0;
+      while (segStart < SNAPSHOTS.length) {
+        var e0 = SNAPSHOTS[segStart].th[th.key];
+        if (!e0) { segStart++; continue; }
+        var col = cellColor(e0[0], e0[2]);
+        var isIdle = e0[0] === 3;
+        var segEnd = segStart + 1;
+        while (segEnd < SNAPSHOTS.length) {
+          var en = SNAPSHOTS[segEnd].th[th.key];
+          if (!en || cellColor(en[0], en[2]) !== col) break;
+          segEnd++;
+        }
+        var sx = LEFT_LABEL_W + segStart * cellW;
+        var sw = Math.max(2.5, (segEnd - segStart) * cellW - 2);
+        var bh = isIdle ? 10 : 18;
+        var by = y + (ROW_H - bh) / 2;
+        ctx.fillStyle = col;
+        roundRect(ctx, sx, by, sw, bh, isIdle ? 2 : 4);
+        if (!isIdle && sw > 8) {
+          ctx.fillStyle = "rgba(255,255,255,0.14)";
+          ctx.fillRect(sx + 2, by + 1, sw - 4, 1.2);
+        }
+        segStart = segEnd;
+      }
+    }
+
+    if (SNAPSHOTS.length > 0) {
+      var px = LEFT_LABEL_W + (currentIndex + 0.5) * cellW;
+      ctx.strokeStyle = "rgba(250,250,250,0.92)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(px, TOP_AXIS_H - 6); ctx.lineTo(px, cssH); ctx.stroke();
+      var badge = fmtSec(SNAPSHOTS[currentIndex].t);
+      ctx.font = "600 10.5px " + getComputedStyle(document.body).getPropertyValue("--mono");
+      var bw = ctx.measureText(badge).width + 12;
+      var bx = Math.max(LEFT_LABEL_W, Math.min(cssW - bw - 4, px - bw / 2));
+      ctx.fillStyle = "#fafafa";
+      roundRect(ctx, bx, 6, bw, 20, 4);
+      ctx.fillStyle = "#09090b";
+      ctx.fillText(badge, bx + 6, 19.5);
+      ctx.lineWidth = 1;
+    }
+  }
+
+  function renderTree() {
+    var container = document.getElementById("processTree");
+    if (!SNAPSHOTS.length) { container.innerHTML = "<div class='empty-box'>暂无快照数据</div>"; return; }
+    var snap = SNAPSHOTS[currentIndex];
+    var prevSnap = currentIndex > 0 ? SNAPSHOTS[currentIndex - 1] : null;
+    var maxMs = SNAPSHOTS[SNAPSHOTS.length - 1].t;
+    var clockStr = fmtSec(snap.t) + " / " + fmtSec(maxMs);
+    document.getElementById("timeLabel").textContent = clockStr;
+    document.getElementById("headerClock").textContent = clockStr;
+    document.getElementById("snapMetaLabel").textContent = "快照 #" + (currentIndex + 1) + " / " + SNAPSHOTS.length + " · T+" + fmtSec(snap.t);
+    document.getElementById("scrubber").value = String(currentIndex);
+
+    var q = searchQuery.trim().toLowerCase();
+    var filtered = [];
+    PROCESSES.forEach(function(proc) {
+      var pm = snap.p[String(proc.pid)] || [0, 0, 0, 0, 0, "S"];
+      var ths = [];
+      THREADS.filter(function(t) { return t.pid === proc.pid; }).forEach(function(th) {
+        var entry = snap.th[th.key];
+        if (!entry) return;
+        if (activeOnly && entry[0] === 3) return;
+        var decoded = (entry[1] || []).map(decodeFrame);
+        if (q) {
+          var hit = th.name.toLowerCase().indexOf(q) !== -1 || decoded.some(function(fr) {
+            return fr.file.toLowerCase().indexOf(q) !== -1 || fr.func.toLowerCase().indexOf(q) !== -1 || fr.subTag.toLowerCase().indexOf(q) !== -1;
+          });
+          if (!hit) return;
+        }
+        ths.push({ th: th, st: entry[0], frames: businessOnly ? decoded.filter(function(f) { return f.cat === 0; }) : decoded });
+      });
+      if (ths.length) filtered.push({ proc: proc, pm: pm, ths: ths });
+    });
+
+    if (!filtered.length) {
+      container.innerHTML = "<div class='empty-box'>当前搜索或过滤条件下没有匹配的线程快照。</div>";
+      return;
+    }
+
+    var focused = null;
+    filtered.forEach(function(p) {
+      p.ths.forEach(function(t) { if (t.th.key === selectedThreadKey) focused = { p: p, t: t }; });
+    });
+    if (!focused) {
+      filtered.forEach(function(p) {
+        p.ths.forEach(function(t) { if (!focused && t.st !== 3) focused = { p: p, t: t }; });
+      });
+    }
+    if (!focused) focused = { p: filtered[0], t: filtered[0].ths[0] };
+    selectedThreadKey = focused.t.th.key;
+
+    var railHtml = filtered.map(function(p) {
+      var btns = p.ths.map(function(t) {
+        var isAct = t.th.key === selectedThreadKey;
+        var topFn = t.frames.length ? t.frames[0].func + "()" : "空闲等待";
+        return "<button class='rail-thread" + (isAct ? " active" : "") + "' data-select='" + esc(t.th.key) + "'>" +
+          "<div class='rail-thread-top'><span class='mono'>" + esc(t.th.name) + "</span><span class='st-" + t.st + "' style='font-size:11px;'>" + esc(STATE_LABELS[t.st] || "未知") + "</span></div>" +
+          "<div class='rail-thread-fn mono'>" + esc(topFn) + "</div></button>";
+      }).join("");
+      return "<div class='rail-proc'><div class='rail-proc-head mono'><span>[" + esc(p.proc.role) + "] PID " + esc(p.proc.pid) + "</span><span>" + esc(p.pm[0]) + "% · " + esc(p.pm[1]) + "MB</span></div>" + btns + "</div>";
+    }).join("");
+
+    var ft = focused.t;
+    var fp = focused.p;
+    var prevIds = {};
+    if (prevSnap && prevSnap.th[ft.th.key]) {
+      (prevSnap.th[ft.th.key][1] || []).forEach(function(id) { prevIds[id] = true; });
+    }
+    var isExp = !!expandedStdlib[ft.th.key];
+    var hiddenStd = 0;
+    var framesHtml = "";
+    ft.frames.forEach(function(fr, idx) {
+      var low = !businessOnly && (fr.cat === 5 || fr.cat === 6) && idx > 0;
+      if (low && !isExp) { hiddenStd++; return; }
+      var changed = prevSnap && !prevIds[fr.id];
+      var num = idx < 10 ? "0" + idx : String(idx);
+      framesHtml += "<li class='stack-frame " + (CAT_CLASS[fr.cat] || "std") + (changed ? " changed" : "") + "'>" +
+        "<span class='mono'><span class='frame-depth'>#" + num + "</span><strong>" + esc(fr.func) + "()</strong> " +
+        "<span style='color:#a1a1aa;margin-left:8px;'>" + esc(fr.file) + ":" + esc(fr.line) + "</span>" +
+        (changed ? "<span class='changed-mark'>变化帧</span>" : "") + "</span>" +
+        "<span class='frame-tag'>" + esc(fr.subTag) + "</span></li>";
+    });
+
+    var toggleBtn = hiddenStd > 0
+      ? "<button class='collapse-btn' data-expand='" + esc(ft.th.key) + "'>▸ 展开 " + hiddenStd + " 个底层库 / 空闲帧</button>"
+      : (isExp ? "<button class='collapse-btn' data-expand='" + esc(ft.th.key) + "'>▾ 折叠底层标准库与空闲帧</button>" : "");
+
+    var detailHtml =
+      "<div class='detail-head'>" +
+      "<div><div class='mono' style='font-size:14px;font-weight:600;color:#fafafa;'>" + esc(ft.th.name) +
+      " <span style='color:#71717a;font-weight:400;font-size:12px;'>TID " + esc(ft.th.tid) + "</span> · " +
+      "<span class='st-" + ft.st + "' style='font-size:12px;'>" + esc(STATE_LABELS[ft.st] || "未知") + "</span></div>" +
+      "<div class='mono' style='font-size:11px;color:#71717a;margin-top:4px;'>[" + esc(fp.proc.role) + "] PID " + esc(fp.proc.pid) + " — " + esc(fp.proc.cmdline) + "</div></div>" +
+      "<div class='mono' style='font-size:12px;color:#a1a1aa;display:flex;gap:14px;flex-wrap:wrap;'>" +
+      "<span>CPU <strong style='color:#f4f4f5'>" + esc(fp.pm[0]) + "%</strong></span>" +
+      "<span>PSS <strong style='color:#34d399'>" + esc(fp.pm[6] != null ? fp.pm[6] : fp.pm[1]) + " MB</strong></span>" +
+      "<span>RSS <strong style='color:#f4f4f5'>" + esc(fp.pm[1]) + " MB</strong></span>" +
+      "<span>FD <strong style='color:#f4f4f5'>" + esc(fp.pm[3]) + "</strong></span>" +
+      "<span>TCP <strong style='color:#f4f4f5'>" + esc(fp.pm[4]) + "</strong></span></div></div>" +
+      "<ol class='stack-list'>" + (framesHtml || "<li class='stack-frame std'>当前过滤条件下无业务代码帧</li>") + "</ol>" + toggleBtn;
+
+    container.innerHTML = "<div class='ide-split'><div class='ide-rail'>" + railHtml + "</div><div class='ide-detail'>" + detailHtml + "</div></div>";
+
+    container.querySelectorAll("[data-select]").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        selectedThreadKey = btn.getAttribute("data-select");
+        drawSwimlane();
+        renderTopology();
+        renderTree();
+      });
+    });
+    container.querySelectorAll("[data-expand]").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        var k = btn.getAttribute("data-expand");
+        expandedStdlib[k] = !expandedStdlib[k];
+        renderTree();
+      });
+    });
+  }
+
+  function renderFlamegraph() {
+    var root = { name: "All Active Stacks (" + (META.durationSec || 60) + "s)", value: 0, cat: 1, children: {} };
+    SNAPSHOTS.forEach(function(snap) {
+      Object.keys(snap.th).forEach(function(k) {
+        var entry = snap.th[k];
+        if (entry[0] === 3) return;
+        var fids = (entry[1] || []).slice().reverse();
+        if (!fids.length) return;
+        if (flameRootFilter) {
+          var hit = fids.some(function(id) {
+            var fr = decodeFrame(id);
+            return (fr.func + " " + fr.file).toLowerCase().indexOf(flameRootFilter.toLowerCase()) !== -1;
+          });
+          if (!hit) return;
+        }
+        root.value++;
+        var node = root;
+        fids.forEach(function(id) {
+          var fr = decodeFrame(id);
+          var label = fr.func + " (" + fr.file.split("/").slice(-1)[0] + ":" + fr.line + ")";
+          if (!node.children[label]) node.children[label] = { name: label, func: fr.func, value: 0, cat: fr.cat, children: {} };
+          node = node.children[label];
+          node.value++;
+        });
+      });
+    });
+
+    var rows = [];
+    function collect(node, depth, xStart, width) {
+      if (!rows[depth]) rows[depth] = [];
+      rows[depth].push({ node: node, x: xStart, w: width });
+      var offset = xStart;
+      Object.keys(node.children).map(function(k) { return node.children[k]; })
+        .sort(function(a, b) { return b.value - a.value; })
+        .forEach(function(child) {
+          var cw = node.value > 0 ? (child.value / node.value) * width : 0;
+          if (cw >= 0.4) collect(child, depth + 1, offset, cw);
+          offset += cw;
+        });
+    }
+    if (root.value > 0) collect(root, 0, 0, 100);
+
+    var svgW = 1140, rowH = 28, svgH = Math.max(100, rows.length * rowH + 16);
+    var rects = "";
+    rows.forEach(function(row, depth) {
+      var y = svgH - (depth + 1) * rowH - 6;
+      row.forEach(function(cell) {
+        var px = (cell.x / 100) * svgW;
+        var pw = Math.max(3, (cell.w / 100) * svgW - 2);
+        var fill = depth === 0 ? "#18181b" : (CAT_COLORS[cell.node.cat] || "#3f3f46");
+        var maxChars = Math.floor((pw - 14) / 7.8);
+        var txt = maxChars >= 5 ? (cell.node.name.length > maxChars ? cell.node.name.slice(0, maxChars - 1) + "…" : cell.node.name) : "";
+        rects += "<g class='flame-cell' data-func='" + esc(cell.node.func || "") + "' style='cursor:pointer'>" +
+          "<title>" + esc(cell.node.name) + " — " + cell.node.value + " 样本</title>" +
+          "<rect x='" + px.toFixed(1) + "' y='" + y + "' width='" + pw.toFixed(1) + "' height='" + (rowH - 4) + "' rx='4' fill='" + fill + "' fill-opacity='" + (depth === 0 ? "1" : "0.88") + "' stroke='rgba(255,255,255,0.08)' stroke-width='0.75' />" +
+          (txt ? "<text x='" + (px + 7).toFixed(1) + "' y='" + (y + 16) + "' fill='#fafafa' font-size='11' font-family='monospace'>" + esc(txt) + "</text>" : "") +
+          "</g>";
+      });
+    });
+
+    document.getElementById("flameSubtitle").textContent =
+      "共聚合 " + root.value + " 次活跃样本" + (flameRootFilter ? " · 当前聚焦：" + flameRootFilter : " · 点击函数块聚焦缩放");
+    document.getElementById("flameGraph").innerHTML = root.value > 0
+      ? "<svg viewBox='0 0 " + svgW + " " + svgH + "' style='width:100%;min-width:760px;height:auto;display:block;'>" + rects + "</svg>"
+      : "<div class='empty-box'>暂无活跃调用栈可聚合生成火焰图</div>";
+
+    document.querySelectorAll(".flame-cell").forEach(function(g) {
+      g.addEventListener("click", function() {
+        var fn = g.getAttribute("data-func") || "";
+        if (fn) { flameRootFilter = fn; renderFlamegraph(); }
+      });
+    });
+
+    document.getElementById("hotspotBody").innerHTML = (DIAG.hotspots || []).map(function(h) {
+      var w = Math.max(4, Math.min(100, h.pct || 0));
+      return "<tr>" +
+        "<td class='mono'><strong>" + esc(h.func) + "()</strong><div style='color:#71717a;font-size:11px;'>" + esc(h.file) + ":" + esc(h.line) + "</div></td>" +
+        "<td style='color:#a1a1aa;'>" + esc(h.subTag || h.category) + "</td>" +
+        "<td class='num mono' style='color:#a1a1aa;'>" + esc(h.selfSamples) + "</td>" +
+        "<td class='num mono'>" + esc(h.totalSamples) + "</td>" +
+        "<td class='num mono'><span class='pct-bar-wrap'><span class='pct-bar'><span class='pct-bar-fill' style='width:" + w + "%'></span></span><strong style='color:#fafafa;min-width:44px;text-align:right;'>" + esc(h.pct) + "%</strong></span></td>" +
+        "</tr>";
+    }).join("") || "<tr><td colspan='5' class='empty-box'>暂无热点数据</td></tr>";
+  }
+
+  var showTopoIdle = true;
+  function clipStr(s, n) {
+    s = String(s || "");
+    return s.length <= n ? s : s.slice(0, Math.max(1, n - 1)) + "…";
+  }
+  function describeDoing(st, frames) {
+    var top = frames[0];
+    var biz = null;
+    for (var i = 0; i < frames.length; i++) { if (frames[i].cat === 0) { biz = frames[i]; break; } }
+    var fn = biz ? biz.func + "()" : (top ? top.func + "()" : "");
+    if (st === 5) {
+      if (frames.some(function(f) { return f.file.indexOf("requests") !== -1 || f.file.indexOf("urllib3") !== -1; })) {
+        return "事件循环阻塞：同步 HTTP 请求卡住主循环（" + fn + "）";
+      }
+      if (frames.some(function(f) { return f.file.indexOf("time.sleep") !== -1 || f.func === "sleep"; })) {
+        return "事件循环阻塞：主线程执行同步 sleep（" + fn + "）";
+      }
+      return "事件循环阻塞：主线程被同步操作卡住（" + fn + "）";
+    }
+    if (st === 4) return "疑似卡死：连续停留在 " + fn + " 未推进";
+    if (st === 2 || frames.some(function(f) { return f.cat === 4; })) return "锁竞争等待：阻塞在线程锁获取（" + fn + "）";
+    if (st === 3) {
+      if (frames.some(function(f) { return f.file.indexOf("arbiter") !== -1; })) return "主控进程轮询守护 Worker 心跳";
+      if (frames.some(function(f) { return f.file.indexOf("selectors") !== -1 || f.file.indexOf("asyncio") !== -1; })) return "事件循环空闲，等待新请求到达";
+      return "线程池空闲待命，等待任务分发";
+    }
+    if (frames.some(function(f) { return f.cat === 2; })) return "数据库 IO 等待：执行 SQL 查询（" + fn + "）";
+    if (frames.some(function(f) { return f.cat === 3; })) return "网络/外部 IO 等待：等待下游接口响应（" + fn + "）";
+    if (biz) return "CPU 执行业务逻辑：" + biz.func + "()";
+    return top ? "框架调度处理：" + (top.subTag || top.func) + "()" : (STATE_LABELS[st] || "运行中");
+  }
+  function topoStateStroke(st) {
+    if (st === 5 || st === 4 || st === 2) return "#f43f5e";
+    if (st === 1) return "#f59e0b";
+    if (st === 0) return "#10b981";
+    return "#3f3f46";
+  }
+  function topoStateText(st) {
+    if (st === 5 || st === 4 || st === 2) return "#fb7185";
+    if (st === 1) return "#fbbf24";
+    if (st === 0) return "#34d399";
+    return "#71717a";
+  }
+  function topoCatColor(cat) {
+    if (cat === 0) return "#10b981";
+    if (cat === 1) return "#60a5fa";
+    if (cat === 2 || cat === 3) return "#f59e0b";
+    if (cat === 4) return "#f43f5e";
+    return "#71717a";
+  }
+
+  function renderTopology() {
+    var wrap = document.getElementById("topologyWrap");
+    var foot = document.getElementById("topologyFoot");
+    var metaLbl = document.getElementById("topoMetaLabel");
+    if (!wrap || !SNAPSHOTS.length) return;
+    var snap = SNAPSHOTS[currentIndex];
+    var prevSnap = currentIndex > 0 ? SNAPSHOTS[currentIndex - 1] : null;
+    if (metaLbl) metaLbl.textContent = "快照 #" + (currentIndex + 1) + " / " + SNAPSHOTS.length + " · T+" + fmtSec(snap.t);
+
+    var memByPid = {};
+    if (MEMORY && MEMORY.processes) {
+      MEMORY.processes.forEach(function(mp) { memByPid[mp.pid] = mp; });
+    }
+
+    var PROC_W = 246, PROC_H = 112, TH_W = 194, TH_H = 74, TH_GAP = 24, PROC_GAP = 54, FR_W = 184, FR_H = 42, FR_GAP = 14;
+    var PAD_X = 34, PROC_Y = 30, TH_Y = PROC_Y + PROC_H + 52, FR_Y0 = TH_Y + TH_H + 32;
+    var cursorX = PAD_X, maxBottom = TH_Y + TH_H + 40;
+    var placedProcs = [];
+    var focusedProc = null, focusedTh = null;
+
+    PROCESSES.forEach(function(proc, pIdx) {
+      var pm = snap.p[String(proc.pid)] || [0, 0, 0, 0, 0, "S"];
+      var mRow = memByPid[proc.pid] || null;
+      var rss = pm[1] || 0;
+      var pss = (pm[6] != null && pm[6] > 0) ? pm[6] : (mRow ? mRow.pssMb : rss);
+      var allTh = THREADS.filter(function(t) { return t.pid === proc.pid; }).map(function(th) {
+        var entry = snap.th[th.key];
+        var st = entry ? entry[0] : 3;
+        var fids = entry ? (entry[1] || []) : [];
+        var decoded = fids.map(decodeFrame);
+        var prevE = prevSnap ? prevSnap.th[th.key] : null;
+        var prevMap = {};
+        if (prevE && prevE[1]) prevE[1].forEach(function(id) { prevMap[id] = true; });
+        var sameTop = !!(prevE && prevE[1] && prevE[1].length && fids.length && prevE[1][0] === fids[0] && prevE[0] === st);
+        var isLoop = st === 3 || st === 4 || st === 5 || st === 2 || sameTop;
+        var loopLbl = st === 5 ? "阻塞循环 ↻" : (st === 4 ? "持续卡住 ↻" : (st === 2 ? "锁等待 ↻" : (st === 3 ? "事件等待 ↻" : "持续执行 ↻")));
+        var c2c = decoded.slice().reverse();
+        var meaningful = st === 3 ? c2c.slice(-1) : c2c.filter(function(f, idx, arr) {
+          return f.cat === 0 || f.cat === 2 || f.cat === 3 || f.cat === 4 || idx === arr.length - 1 || (idx === 0 && f.cat === 1);
+        });
+        var chain = (meaningful.length ? meaningful : c2c).slice(-4).map(function(fr) {
+          return { fr: fr, changed: !!(prevSnap && !prevMap[fr.id]) };
+        });
+        var doing = describeDoing(st, decoded);
+        var obj = {
+          th: th, st: st, stLabel: STATE_LABELS[st] || "未知", doing: doing,
+          isLoop: isLoop, loopLbl: loopLbl,
+          topFunc: decoded[0] ? decoded[0].func + "()" : "空闲",
+          chain: chain
+        };
+        if (th.key === selectedThreadKey) { focusedProc = proc; focusedTh = obj; }
+        return obj;
+      });
+
+      var visTh = showTopoIdle ? allTh : allTh.filter(function(t) { return t.st !== 3 || t.th.key === selectedThreadKey; });
+      if (!visTh.length) visTh = allTh.slice(0, 1);
+
+      var groupW = Math.max(PROC_W, visTh.length * TH_W + Math.max(0, visTh.length - 1) * TH_GAP);
+      var px = cursorX + (groupW - PROC_W) / 2;
+      var pcx = px + PROC_W / 2;
+      var thTotalW = visTh.length * TH_W + Math.max(0, visTh.length - 1) * TH_GAP;
+      var tx = cursorX + (groupW - thTotalW) / 2;
+      var pThs = [];
+
+      visTh.forEach(function(tobj) {
+        var tcx = tx + TH_W / 2;
+        var fy = FR_Y0;
+        var frs = [];
+        var cList = tobj.st === 3 ? tobj.chain.slice(0, 1) : tobj.chain;
+        cList.forEach(function(step) {
+          frs.push({ x: tcx - FR_W / 2, y: fy, w: FR_W, h: FR_H, step: step });
+          fy += FR_H + FR_GAP;
+        });
+        if (frs.length) maxBottom = Math.max(maxBottom, frs[frs.length - 1].y + FR_H + 24);
+        pThs.push({ x: tx, y: TH_Y, w: TH_W, h: TH_H, cx: tcx, data: tobj, frames: frs });
+        tx += TH_W + TH_GAP;
+      });
+
+      var hasCrit = allTh.some(function(t) { return t.st === 5 || t.st === 4 || t.st === 2; });
+      var hasIo = allTh.some(function(t) { return t.st === 1; });
+      var hasAct = allTh.some(function(t) { return t.st !== 3; });
+      var accent = hasCrit ? "#f43f5e" : (hasIo ? "#f59e0b" : (hasAct ? "#10b981" : "#52525b"));
+      var lead = allTh.find(function(t) { return t.st === 5 || t.st === 4 || t.st === 2; }) || allTh.find(function(t) { return t.st !== 3; }) || allTh[0];
+
+      placedProcs.push({
+        x: px, y: PROC_Y, w: PROC_W, h: PROC_H, cx: pcx, idx: pIdx, proc: proc,
+        cpu: pm[0] || 0, rss: rss, pss: pss, fds: pm[3] || 0, tcps: pm[4] || 0, nTh: pm[2] || allTh.length,
+        memDelta: mRow ? mRow.deltaMb : 0, memPatCode: mRow ? mRow.patternCode : "healthy",
+        memPatLabel: mRow ? mRow.patternLabel : "内存平稳",
+        summary: lead ? lead.doing : "待命中", accent: accent, threads: pThs
+      });
+      cursorX += groupW + PROC_GAP;
+    });
+
+    var totalW = Math.max(960, cursorX - PROC_GAP + PAD_X);
+    var totalH = Math.max(350, maxBottom);
+    var svg = "<svg viewBox='0 0 " + totalW + " " + totalH + "' style='width:100%;min-width:" + Math.min(1160, totalW) + "px;height:auto;display:block;'>" +
+      "<defs>" +
+      "<pattern id='tDots' width='24' height='24' patternUnits='userSpaceOnUse'><circle cx='1' cy='1' r='0.8' fill='rgba(255,255,255,0.045)'/></pattern>" +
+      "<marker id='aMuted' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#52525b'/></marker>" +
+      "<marker id='aBiz' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#10b981'/></marker>" +
+      "<marker id='aWarn' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#f59e0b'/></marker>" +
+      "<marker id='aCrit' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#f43f5e'/></marker>" +
+      "</defs><rect width='" + totalW + "' height='" + totalH + "' fill='url(#tDots)'/>";
+
+    // Horizontal concurrency connectors (P1 —— 并发 —— P2)
+    for (var pi = 0; pi < placedProcs.length - 1; pi++) {
+      var a = placedProcs[pi], b = placedProcs[pi + 1];
+      var x1 = a.x + a.w, x2 = b.x, cy = a.y + a.h / 2, mx = (x1 + x2) / 2;
+      var clbl = a.proc.role === "Master" ? "fork / 管控" : "并发执行";
+      svg += "<line x1='" + (x1 + 4) + "' y1='" + cy + "' x2='" + (x2 - 4) + "' y2='" + cy + "' stroke='rgba(255,255,255,0.22)' stroke-width='1.5'" + (a.proc.role === "Master" ? " stroke-dasharray='5 4'" : "") + "/>" +
+        "<rect x='" + (mx - 38) + "' y='" + (cy - 12) + "' width='76' height='24' rx='6' fill='#111114' stroke='rgba(255,255,255,0.14)'/>" +
+        "<text x='" + mx + "' y='" + (cy + 4) + "' text-anchor='middle' fill='#d4d4d8' font-size='11' font-weight='600'>" + clbl + "</text>";
+    }
+
+    // Branch edges + self-loop arcs + vertical stack lines
+    placedProcs.forEach(function(pp) {
+      pp.threads.forEach(function(pt) {
+        var st = pt.data.st;
+        var col = topoStateStroke(st);
+        var mk = (st === 5 || st === 4 || st === 2) ? "url(#aCrit)" : (st === 1 ? "url(#aWarn)" : (st === 0 ? "url(#aBiz)" : "url(#aMuted)"));
+        var sy = pp.y + pp.h, ey = pt.y - 3, my = sy + (ey - sy) * 0.52;
+        svg += "<path d='M" + pp.cx + " " + sy + " C" + pp.cx + " " + my + "," + pt.cx + " " + my + "," + pt.cx + " " + ey + "' fill='none' stroke='" + col + "' stroke-width='" + (st === 3 ? 1.2 : 1.75) + "' stroke-opacity='" + (st === 3 ? 0.45 : 0.85) + "' marker-end='" + mk + "'/>";
+        if (pt.data.isLoop) {
+          svg += "<path d='M" + pt.x + " " + (pt.y + 22) + " C" + (pt.x - 24) + " " + (pt.y + 10) + "," + (pt.x - 24) + " " + (pt.y + 62) + "," + (pt.x - 2) + " " + (pt.y + 52) + "' fill='none' stroke='" + col + "' stroke-width='1.35'" + (st === 3 ? " stroke-dasharray='3 3' stroke-opacity='0.55'" : " stroke-opacity='0.9'") + " marker-end='" + mk + "'/>";
+        }
+        pt.frames.forEach(function(pf, fi) {
+          var fy1 = fi === 0 ? pt.y + pt.h : pt.frames[fi - 1].y + pt.frames[fi - 1].h;
+          var fy2 = pf.y - 3;
+          var fc = topoCatColor(pf.step.fr.cat);
+          var fmk = pf.step.fr.cat === 4 ? "url(#aCrit)" : ((pf.step.fr.cat === 2 || pf.step.fr.cat === 3) ? "url(#aWarn)" : (pf.step.fr.cat === 0 ? "url(#aBiz)" : "url(#aMuted)"));
+          svg += "<line x1='" + pt.cx + "' y1='" + fy1 + "' x2='" + pt.cx + "' y2='" + fy2 + "' stroke='" + fc + "' stroke-opacity='0.65' stroke-width='1.4' marker-end='" + fmk + "'/>";
+        });
+      });
+    });
+
+    // Process nodes
+    placedProcs.forEach(function(pp) {
+      var tag = pp.proc.role === "Master" ? "M" : ("P" + pp.idx);
+      var cpuW = Math.min(100, Math.max(2, pp.cpu));
+      var firstKey = pp.threads[0] ? pp.threads[0].data.th.key : "";
+      svg += "<g class='topo-click' data-tk='" + esc(firstKey) + "' style='cursor:pointer'>" +
+        "<rect x='" + pp.x + "' y='" + pp.y + "' width='" + pp.w + "' height='" + pp.h + "' rx='12' fill='#111114' stroke='" + pp.accent + "' stroke-opacity='0.5' stroke-width='1.2'/>" +
+        "<rect x='" + (pp.x + 12) + "' y='" + pp.y + "' width='" + (pp.w - 24) + "' height='2.5' rx='1.5' fill='" + pp.accent + "'/>" +
+        "<circle cx='" + (pp.x + 22) + "' cy='" + (pp.y + 24) + "' r='11' fill='#18181b' stroke='" + pp.accent + "' stroke-width='1.2'/>" +
+        "<text x='" + (pp.x + 22) + "' y='" + (pp.y + 28) + "' text-anchor='middle' fill='#fafafa' font-size='10' font-weight='700' font-family='monospace'>" + tag + "</text>" +
+        "<text x='" + (pp.x + 40) + "' y='" + (pp.y + 23) + "' fill='#fafafa' font-size='12.5' font-weight='600' font-family='monospace'>[" + esc(pp.proc.role) + "] PID " + esc(pp.proc.pid) + "</text>" +
+        "<text x='" + (pp.x + 40) + "' y='" + (pp.y + 38) + "' fill='#a1a1aa' font-size='10.5'>" + esc(clipStr(pp.summary, 22)) + "</text>" +
+        "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 62) + "' fill='#71717a' font-size='10' font-family='monospace'>CPU</text>" +
+        "<text x='" + (pp.x + 42) + "' y='" + (pp.y + 62) + "' fill='" + (pp.cpu >= 60 ? "#fb7185" : "#f4f4f5") + "' font-size='10.5' font-weight='600' font-family='monospace'>" + pp.cpu.toFixed(1) + "%</text>" +
+        "<rect x='" + (pp.x + 86) + "' y='" + (pp.y + 55) + "' width='" + (pp.w - 100) + "' height='6' rx='3' fill='#27272a'/>" +
+        "<rect x='" + (pp.x + 86) + "' y='" + (pp.y + 55) + "' width='" + (((pp.w - 100) * cpuW) / 100).toFixed(1) + "' height='6' rx='3' fill='" + (pp.cpu >= 60 ? "#f43f5e" : "#10b981") + "'/>" +
+        "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 83) + "' fill='#a1a1aa' font-size='10.5' font-family='monospace'>PSS <tspan fill='#fafafa' font-weight='600'>" + pp.pss.toFixed(0) + "M</tspan> / RSS " + pp.rss.toFixed(0) + "M" + (pp.memDelta >= 4 ? "<tspan fill='#fb7185' font-weight='600'> +" + pp.memDelta.toFixed(0) + "M</tspan>" : "") + "</text>" +
+        "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 100) + "' fill='#71717a' font-size='10' font-family='monospace'>线程 " + pp.nTh + " · FD " + pp.fds + " · TCP " + pp.tcps + "</text>" +
+        "</g>";
+    });
+
+    // Thread & Call Stack nodes
+    placedProcs.forEach(function(pp) {
+      pp.threads.forEach(function(pt) {
+        var d = pt.data;
+        var st = d.st;
+        var col = topoStateStroke(st);
+        var tcol = topoStateText(st);
+        var isSel = selectedThreadKey === d.th.key;
+        svg += "<g class='topo-click' data-tk='" + esc(d.th.key) + "' style='cursor:pointer'>" +
+          "<rect x='" + pt.x + "' y='" + pt.y + "' width='" + pt.w + "' height='" + pt.h + "' rx='10' fill='" + (isSel ? "#18181b" : "#111114") + "' stroke='" + (isSel ? "#fafafa" : col) + "' stroke-opacity='" + (isSel ? 0.8 : (st === 3 ? 0.35 : 0.75)) + "' stroke-width='" + (isSel ? 1.6 : 1.1) + "'/>" +
+          "<circle cx='" + (pt.x + 14) + "' cy='" + (pt.y + 20) + "' r='4' fill='" + col + "'/>" +
+          "<text x='" + (pt.x + 24) + "' y='" + (pt.y + 24) + "' fill='" + (st === 3 ? "#a1a1aa" : "#fafafa") + "' font-size='11.5' font-weight='600' font-family='monospace'>" + esc(clipStr(d.th.name, 16)) + "</text>" +
+          "<text x='" + (pt.x + pt.w - 10) + "' y='" + (pt.y + 24) + "' text-anchor='end' fill='" + tcol + "' font-size='10' font-weight='600'>" + esc(d.stLabel) + "</text>" +
+          "<text x='" + (pt.x + 12) + "' y='" + (pt.y + 44) + "' fill='" + (st === 3 ? "#71717a" : "#d4d4d8") + "' font-size='10.5'>" + esc(clipStr(d.doing, 20)) + "</text>" +
+          "<text x='" + (pt.x + 12) + "' y='" + (pt.y + 62) + "' fill='#71717a' font-size='10' font-family='monospace'>" + esc(clipStr(d.topFunc, 18) + (d.isLoop ? " · " + d.loopLbl : "")) + "</text>" +
+          "</g>";
+
+        pt.frames.forEach(function(pf, fi) {
+          var fr = pf.step.fr;
+          var fc = topoCatColor(fr.cat);
+          var isLeaf = fi === pt.frames.length - 1 && st !== 3;
+          var sf = fr.file.split("/").slice(-1)[0] || fr.file;
+          var bg = fr.cat === 4 ? "rgba(244,63,94,0.12)" : (fr.cat === 0 ? "rgba(16,185,129,0.10)" : ((fr.cat === 2 || fr.cat === 3) ? "rgba(245,158,11,0.10)" : "#0e0e12"));
+          svg += "<g class='topo-click' data-tk='" + esc(d.th.key) + "' style='cursor:pointer'>" +
+            "<rect x='" + pf.x + "' y='" + pf.y + "' width='" + pf.w + "' height='" + pf.h + "' rx='8' fill='" + bg + "' stroke='" + (pf.step.changed ? "#fafafa" : fc) + "' stroke-opacity='" + (pf.step.changed ? 0.65 : (isLeaf ? 0.85 : 0.35)) + "' stroke-width='" + (pf.step.changed || isLeaf ? 1.3 : 1) + "'/>" +
+            "<text x='" + (pf.x + 10) + "' y='" + (pf.y + 17) + "' fill='#f4f4f5' font-size='11' font-weight='" + (fr.cat === 0 || isLeaf ? 600 : 500) + "' font-family='monospace'>" + esc(clipStr(fr.func + "()", 22)) + "</text>" +
+            "<text x='" + (pf.x + 10) + "' y='" + (pf.y + 33) + "' fill='#71717a' font-size='9.5' font-family='monospace'>" + esc(clipStr(sf + ":" + fr.line, 18)) + "</text>" +
+            "<text x='" + (pf.x + pf.w - 8) + "' y='" + (pf.y + 33) + "' text-anchor='end' fill='" + fc + "' font-size='9.5'>" + esc(clipStr(fr.subTag || (isLeaf ? "当前执行点" : ""), 10)) + "</text>" +
+            "</g>";
+        });
+      });
+    });
+
+    svg += "</svg>";
+    wrap.innerHTML = svg;
+    wrap.querySelectorAll(".topo-click").forEach(function(g) {
+      g.addEventListener("click", function() {
+        var tk = g.getAttribute("data-tk");
+        if (tk) { selectedThreadKey = tk; drawSwimlane(); renderTopology(); renderTree(); }
+      });
+    });
+
+    var fpObj = placedProcs.find(function(pp) { return focusedProc && pp.proc.pid === focusedProc.pid; }) || placedProcs[0];
+    if (foot && fpObj) {
+      var patCol = fpObj.memPatCode === "accumulation" ? "#fb7185" : (fpObj.memPatCode === "duplicate_definition" ? "#fbbf24" : "#34d399");
+      foot.innerHTML =
+        "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:center;'>" +
+        "<span style='color:#71717a;'>当前聚焦节点</span>" +
+        "<strong class='mono' style='color:#f4f4f5;'>[" + esc(fpObj.proc.role) + "] PID " + esc(fpObj.proc.pid) + (focusedTh ? " → " + esc(focusedTh.th.name) : "") + "</strong>" +
+        "<span style='color:#3f3f46;'>·</span>" +
+        "<span style='color:#d4d4d8;'>" + esc(focusedTh ? focusedTh.doing : fpObj.summary) + "</span></div>" +
+        "<div class='mono' style='display:flex;flex-wrap:wrap;gap:14px;align-items:center;color:#a1a1aa;'>" +
+        "<span>CPU <strong style='color:#fafafa;'>" + fpObj.cpu.toFixed(1) + "%</strong></span>" +
+        "<span>真实 PSS <strong style='color:#34d399;'>" + fpObj.pss.toFixed(1) + " MB</strong></span>" +
+        "<span>表观 RSS <strong style='color:#e4e4e7;'>" + fpObj.rss.toFixed(1) + " MB</strong></span>" +
+        "<span>内存形态 <strong style='color:" + patCol + ";'>" + esc(fpObj.memPatLabel) + "</strong></span>" +
+        "<button class='jump-btn' id='btnTopoMem'>查看内存剖析 ↗</button></div>";
+      var btm = document.getElementById("btnTopoMem");
+      if (btm) btm.addEventListener("click", function() { switchTab("memory"); });
+    }
+  }
+
+  function stopPlayback() {
+    playing = false;
+    if (timer) { clearInterval(timer); timer = null; }
+    document.getElementById("btnPlay").textContent = "播放";
+  }
+  function startPlayback() {
+    if (!SNAPSHOTS.length) return;
+    stopPlayback();
+    playing = true;
+    document.getElementById("btnPlay").textContent = "暂停";
+    var baseMs = Math.max(120, META.sampleIntervalMs || 500);
+    timer = setInterval(function() {
+      if (currentIndex + 1 < SNAPSHOTS.length) currentIndex++;
+      else if (loop) currentIndex = 0;
+      else { stopPlayback(); return; }
+      drawSwimlane(); renderTopology(); renderTree();
+    }, Math.max(60, Math.round(baseMs / speed)));
+  }
+  function setIndex(idx) {
+    if (!SNAPSHOTS.length) return;
+    currentIndex = Math.max(0, Math.min(SNAPSHOTS.length - 1, idx));
+    drawSwimlane(); renderTopology(); renderTree();
+  }
+
+  var scrubber = document.getElementById("scrubber");
+  scrubber.max = String(Math.max(0, SNAPSHOTS.length - 1));
+  scrubber.addEventListener("input", function() { setIndex(parseInt(scrubber.value, 10) || 0); });
+  document.getElementById("btnPlay").addEventListener("click", function() { if (playing) stopPlayback(); else startPlayback(); });
+  document.getElementById("btnPrev").addEventListener("click", function() { stopPlayback(); setIndex(currentIndex - 1); });
+  document.getElementById("btnNext").addEventListener("click", function() { stopPlayback(); setIndex(currentIndex + 1); });
+  document.getElementById("btnLoop").addEventListener("click", function(e) {
+    loop = !loop;
+    e.currentTarget.textContent = loop ? "循环：开" : "循环：关";
+    e.currentTarget.classList.toggle("active", loop);
+    e.currentTarget.setAttribute("aria-pressed", String(loop));
+  });
+  document.querySelectorAll(".speed-btn").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      speed = parseFloat(btn.getAttribute("data-speed")) || 1;
+      document.querySelectorAll(".speed-btn").forEach(function(b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      if (playing) startPlayback();
+    });
+  });
+  document.getElementById("searchInput").addEventListener("input", function(e) { searchQuery = e.target.value || ""; renderTree(); });
+  document.getElementById("chkActiveOnly").addEventListener("change", function(e) { activeOnly = !!e.target.checked; renderTree(); });
+  document.getElementById("chkBusinessOnly").addEventListener("change", function(e) { businessOnly = !!e.target.checked; renderTree(); });
+
+  function memPatternColor(code) {
+    if (code === "accumulation") return "#f43f5e";
+    if (code === "duplicate_definition") return "#f59e0b";
+    if (code === "transient_spike") return "#60a5fa";
+    if (code === "native_extension") return "#a78bfa";
+    if (code === "baseline_heap" || code === "healthy" || code === "baseline_master") return "#10b981";
+    return "#71717a";
+  }
+
+  function renderMemoryView() {
+    var root = document.getElementById("viewMemory");
+    if (!MEMORY || !MEMORY.summary) {
+      root.innerHTML = "<div class='card empty-box'>当前报告未包含真实内存剖析数据。</div>";
+      return;
+    }
+    var s = MEMORY.summary;
+    var tl = MEMORY.timeline || [];
+    var cats = MEMORY.categories || [];
+    var procs = MEMORY.processes || [];
+    var allCons = MEMORY.consumers || [];
+    var filteredCons = allCons.filter(function(c) {
+      if (memoryFilter === "all") return true;
+      if (memoryFilter === "other") {
+        return c.patternCode !== "accumulation" && c.patternCode !== "duplicate_definition" && c.patternCode !== "transient_spike";
+      }
+      return c.patternCode === memoryFilter;
+    });
+
+    var vCol = (s.dominantPattern === "accumulation" || s.dominantPattern === "accumulation_and_duplicate")
+      ? "#fb7185" : (s.dominantPattern === "duplicate_definition" ? "#fbbf24" : "#34d399");
+
+    // Build SVG trend chart
+    var chartHtml = "<div class='empty-box'>采样点不足</div>";
+    if (tl.length > 1) {
+      var W = 680, H = 220, pL = 50, pR = 16, pT = 16, pB = 28;
+      var pw = W - pL - pR, ph = H - pT - pB;
+      var maxV = 20, minV = 999999;
+      tl.forEach(function(pt) {
+        maxV = Math.max(maxV, pt.rssMb, pt.pssMb, pt.ussMb);
+        minV = Math.min(minV, pt.rssMb, pt.pssMb, pt.ussMb);
+      });
+      maxV = Math.ceil((maxV * 1.12) / 10) * 10;
+      minV = Math.max(0, Math.floor((minV * 0.85) / 10) * 10);
+      var span = Math.max(10, maxV - minV);
+      var xf = function(i) { return pL + (i / (tl.length - 1)) * pw; };
+      var yf = function(v) { return pT + ph - ((v - minV) / span) * ph; };
+      var pathOf = function(fn) {
+        return tl.map(function(pt, i) { return (i === 0 ? "M" : "L") + xf(i).toFixed(1) + "," + yf(fn(pt)).toFixed(1); }).join(" ");
+      };
+      var pssD = pathOf(function(p) { return p.pssMb; });
+      var ussD = pathOf(function(p) { return p.ussMb; });
+      var rssD = pathOf(function(p) { return p.rssMb; });
+      var areaD = pssD + " L" + xf(tl.length - 1).toFixed(1) + "," + (pT + ph).toFixed(1) + " L" + pL + "," + (pT + ph).toFixed(1) + " Z";
+      var gridSvg = [0, 0.25, 0.5, 0.75, 1].map(function(fr) {
+        var v = minV + span * fr, y = yf(v);
+        return "<line x1='" + pL + "' y1='" + y.toFixed(1) + "' x2='" + (W - pR) + "' y2='" + y.toFixed(1) + "' stroke='rgba(255,255,255,0.05)' />" +
+          "<text x='" + (pL - 7) + "' y='" + (y + 3.5).toFixed(1) + "' text-anchor='end' fill='#71717a' font-size='10.5' font-family='monospace'>" + Math.round(v) + "M</text>";
+      }).join("");
+      var xTicks = [0, 0.25, 0.5, 0.75, 1].map(function(fr) {
+        var idx = Math.min(tl.length - 1, Math.round(fr * (tl.length - 1)));
+        var anc = fr === 0 ? "start" : (fr === 1 ? "end" : "middle");
+        return "<text x='" + xf(idx).toFixed(1) + "' y='" + (H - 7) + "' text-anchor='" + anc + "' fill='#71717a' font-size='10.5' font-family='monospace'>" + (tl[idx].t / 1000).toFixed(0) + "s</text>";
+      }).join("");
+      chartHtml =
+        "<svg viewBox='0 0 " + W + " " + H + "' style='width:100%;height:auto;display:block;'>" +
+        "<defs><linearGradient id='mPssGrad' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stop-color='#10b981' stop-opacity='0.22'/><stop offset='100%' stop-color='#10b981' stop-opacity='0.01'/></linearGradient></defs>" +
+        gridSvg + xTicks +
+        "<path d='" + areaD + "' fill='url(#mPssGrad)' />" +
+        "<path d='" + rssD + "' fill='none' stroke='#71717a' stroke-width='1.3' stroke-dasharray='4 4' />" +
+        "<path d='" + pssD + "' fill='none' stroke='#10b981' stroke-width='2' />" +
+        "<path d='" + ussD + "' fill='none' stroke='#f43f5e' stroke-width='1.6' stroke-opacity='0.9' />" +
+        "</svg>";
+    }
+
+    var stackBarHtml = "<div class='stack-bar'>" + cats.map(function(c) {
+      return "<div style='width:" + Math.max(2, c.pct) + "%;background:" + esc(c.color) + ";height:100%;' title='" + esc(c.name + ": " + c.sizeMb + " MB") + "'></div>";
+    }).join("") + "</div>";
+
+    var catRowsHtml = cats.map(function(c) {
+      return "<div class='mem-cat-row'>" +
+        "<div class='mem-cat-top'><span><span class='swatch' style='background:" + esc(c.color) + ";margin-right:8px;vertical-align:middle;'></span><strong style='color:#e4e4e7;font-weight:500;'>" + esc(c.name) + "</strong></span>" +
+        "<span class='mono' style='white-space:nowrap;'><strong style='color:#fafafa;'>" + c.sizeMb.toFixed(1) + " MB</strong> <span style='color:#71717a;margin-left:6px;'>" + c.pct.toFixed(1) + "%</span></span></div>" +
+        "<div class='mem-cat-desc'>" + esc(c.description) + "</div></div>";
+    }).join("");
+
+    var consHtml = filteredCons.map(function(c) {
+      var col = memPatternColor(c.patternCode);
+      var bw = Math.max(4, Math.min(100, c.pct || 0));
+      return "<div class='consumer-row'>" +
+        "<div class='consumer-main'>" +
+        "<div style='display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:5px;'>" +
+        "<span style='color:" + col + ";font-size:12px;font-weight:600;'>" + esc(c.patternLabel) + "</span><span style='color:#3f3f46;'>·</span>" +
+        "<strong style='color:#f4f4f5;font-size:13.5px;'>" + esc(c.name) + "</strong></div>" +
+        "<div class='mono' style='font-size:11.5px;color:#a1a1aa;margin-bottom:6px;'>" + esc(c.location) + " <span style='color:#3f3f46;'>·</span> <span style='color:#71717a;'>归属：" + esc(c.owner) + "</span></div>" +
+        "<div style='font-size:12px;color:#a1a1aa;line-height:1.55;margin-bottom:5px;'>" + esc(c.evidence) + "</div>" +
+        "<div style='font-size:12px;color:#d4d4d8;'><span style='color:#71717a;'>优化建议 · </span>" + esc(c.suggestion) + "</div>" +
+        "</div>" +
+        "<div class='consumer-side'>" +
+        "<div class='mono' style='font-size:16px;font-weight:600;color:#fafafa;'>" + c.sizeMb.toFixed(1) + " MB</div>" +
+        "<div class='mono' style='font-size:11px;color:#71717a;margin:2px 0 8px;'>占真实内存 " + c.pct.toFixed(1) + "%" + (c.deltaMb > 0 ? " <span style='color:#fb7185;font-weight:600;'>(+" + c.deltaMb.toFixed(1) + " MB)</span>" : "") + "</div>" +
+        "<div class='meter'><div class='meter-fill' style='width:" + bw + "%;background:" + col + ";'></div></div>" +
+        "</div></div>";
+    }).join("") || "<div class='empty-box'>当前筛选分类下无内存占用项</div>";
+
+    var procRowsHtml = procs.map(function(p) {
+      var col = memPatternColor(p.patternCode);
+      return "<tr>" +
+        "<td class='mono'><strong style='color:#f4f4f5;'>[" + esc(p.role) + "] PID " + esc(p.pid) + "</strong><div style='color:#71717a;font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'>" + esc(p.cmdline) + "</div></td>" +
+        "<td class='num mono' style='color:#a1a1aa;'>" + p.rssMb.toFixed(1) + " MB</td>" +
+        "<td class='num mono'><strong style='color:#fafafa;'>" + p.pssMb.toFixed(1) + " MB</strong></td>" +
+        "<td class='num mono' style='color:#d4d4d8;'>" + p.ussMb.toFixed(1) + " MB</td>" +
+        "<td class='num mono' style='color:#a1a1aa;'>" + p.sharedMb.toFixed(1) + " MB</td>" +
+        "<td class='num mono' style='color:" + (p.role === "Worker" && p.cowRatioPct < 28 ? "#fbbf24" : "#d4d4d8") + ";'>" + p.cowRatioPct.toFixed(1) + "%</td>" +
+        "<td class='num mono' style='color:" + (p.deltaMb >= 4 ? "#fb7185" : "#a1a1aa") + ";font-weight:600;'>" + (p.deltaMb >= 0 ? "+" : "") + p.deltaMb.toFixed(1) + " MB</td>" +
+        "<td class='num' style='color:" + col + ";font-weight:500;'>" + esc(p.patternLabel) + "</td>" +
+        "</tr>";
+    }).join("");
+
+    var filterDefs = [["all", "全部"], ["accumulation", "内存堆积"], ["duplicate_definition", "重复定义"], ["transient_spike", "瞬时峰值"], ["other", "原生与常驻"]];
+    var filterHtml = "<div class='filter-pills'>" + filterDefs.map(function(fd) {
+      return "<button class='filter-pill" + (memoryFilter === fd[0] ? " active" : "") + "' data-mfilter='" + fd[0] + "'>" + fd[1] + "</button>";
+    }).join("") + "</div>";
+
+    root.innerHTML =
+      "<div class='card' style='padding:22px 24px;'>" +
+      "<div class='hero-top'>" +
+      "<div style='max-width:640px;'>" +
+      "<div class='hero-meta'><span style='color:" + vCol + ";font-weight:600;'>真实内存剖析结论</span><span class='sep'>·</span><span>" + esc(s.dataSource) + "</span></div>" +
+      "<h2 style='margin:0 0 6px;font-size:19px;font-weight:600;color:#fafafa;'>" + esc(s.verdictHeadline) + "</h2>" +
+      "<p class='hero-summary'>" + esc(s.verdictDetail) + "</p></div>" +
+      "<div class='kpi-strip' style='grid-template-columns:repeat(5, minmax(86px, auto));'>" +
+      "<div class='kpi-cell'><div class='kpi-label'>真实物理内存 (PSS)</div><div class='kpi-val mono'>" + s.realPssMb.toFixed(1) + " MB</div><div class='kpi-sub level-healthy'>服务实际消耗</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>表观叠加 RSS</div><div class='kpi-val mono' style='color:#d4d4d8;'>" + s.totalRssMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>虚高 +" + s.rssInflationPct.toFixed(1) + "%</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>独占私有 (USS)</div><div class='kpi-val mono'>" + s.totalUssMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>共享省 " + s.sharedCowSavedMb.toFixed(1) + " MB</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>" + esc(META.durationSec) + "s 净变化</div><div class='kpi-val mono " + (s.windowDeltaMb >= 4 ? "level-critical" : "level-healthy") + "'>" + (s.windowDeltaMb >= 0 ? "+" : "") + s.windowDeltaMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>" + (s.growthRateMbPerMin >= 0 ? "+" : "") + s.growthRateMbPerMin.toFixed(1) + " MB/min</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>重复定义冗余</div><div class='kpi-val mono " + (s.duplicateWasteMb >= 20 ? "level-warning" : "") + "'>" + s.duplicateWasteMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>CoW " + s.cowEfficiencyPct.toFixed(1) + "%</div></div>" +
+      "</div></div></div>" +
+
+      "<div class='mem-grid'>" +
+      "<div class='card'><div class='panel-header'><div><span class='panel-title'>" + esc(META.durationSec) + "s 内存变化轨迹（堆积与峰值识别）</span></div>" +
+      "<div class='legend'><span class='legend-item'><span class='swatch' style='background:#10b981'></span>真实 PSS</span><span class='legend-item'><span class='swatch' style='background:#f43f5e'></span>私有 USS</span><span class='legend-item'><span class='swatch' style='background:#71717a'></span>表观 RSS</span></div></div>" +
+      "<div style='padding:16px;background:#0a0a0d;'>" + chartHtml + "</div></div>" +
+      "<div class='card'><div class='panel-header'><div><span class='panel-title'>真实内存构成拆解</span></div></div>" +
+      "<div style='padding:18px 20px;'>" + stackBarHtml + catRowsHtml + "</div></div>" +
+      "</div>" +
+
+      "<div class='card'><div class='panel-header'><div><span class='panel-title'>是什么在占用内存？（重复定义 vs 内存堆积 vs 原生库与缓冲）</span></div>" + filterHtml + "</div>" +
+      "<div>" + consHtml + "</div></div>" +
+
+      "<div class='card'><div class='panel-header'><div><span class='panel-title'>进程树真实内存拆解矩阵（Master → Worker）</span><span class='panel-sub'>PSS 为真实物理消耗，CoW 共享率越低说明重复加载越多</span></div></div>" +
+      "<div style='overflow-x:auto;'><table><thead><tr><th>进程与角色</th><th class='num'>表观 RSS</th><th class='num'>真实 PSS</th><th class='num'>私有 USS</th><th class='num'>共享页</th><th class='num'>CoW 共享率</th><th class='num'>窗口变化</th><th class='num'>占用形态诊断</th></tr></thead><tbody>" +
+      procRowsHtml + "</tbody></table></div></div>";
+
+    root.querySelectorAll("[data-mfilter]").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        memoryFilter = btn.getAttribute("data-mfilter") || "all";
+        renderMemoryView();
+      });
+    });
+  }
+
+  function switchTab(name) {
+    var map = { replay: ["tabReplay", "viewReplay"], memory: ["tabMemory", "viewMemory"], flame: ["tabFlame", "viewFlame"] };
+    Object.keys(map).forEach(function(k) {
+      var active = k === name;
+      var t = document.getElementById(map[k][0]);
+      var v = document.getElementById(map[k][1]);
+      if (t) { t.classList.toggle("active", active); t.setAttribute("aria-selected", String(active)); }
+      if (v) v.classList.toggle("hidden", !active);
+    });
+    if (name === "replay") drawSwimlane();
+    else if (name === "memory") renderMemoryView();
+    else if (name === "flame") renderFlamegraph();
+  }
+
+  document.getElementById("tabReplay").addEventListener("click", function() { switchTab("replay"); });
+  document.getElementById("tabMemory").addEventListener("click", function() { switchTab("memory"); });
+  document.getElementById("tabFlame").addEventListener("click", function() { switchTab("flame"); });
+  document.getElementById("btnResetFlame").addEventListener("click", function() { flameRootFilter = ""; renderFlamegraph(); });
+
+  var tooltip = document.getElementById("tooltip");
+  var dragging = false;
+  function xToIndex(clientX) {
+    var rect = canvas.getBoundingClientRect();
+    var plotW = rect.width - LEFT_LABEL_W - 22;
+    if (plotW <= 0 || !SNAPSHOTS.length) return 0;
+    return Math.floor(Math.max(0, Math.min(0.9999, (clientX - rect.left - LEFT_LABEL_W) / plotW)) * SNAPSHOTS.length);
+  }
+  canvas.addEventListener("mousedown", function(e) {
+    var rect = canvas.getBoundingClientRect();
+    var row = Math.floor((e.clientY - rect.top - TOP_AXIS_H) / ROW_H);
+    if (row >= 0 && row < THREADS.length) selectedThreadKey = THREADS[row].key;
+    if (e.clientX - rect.left >= LEFT_LABEL_W - 8) {
+      dragging = true; stopPlayback(); setIndex(xToIndex(e.clientX));
+    } else {
+      drawSwimlane(); renderTopology(); renderTree();
+    }
+  });
+  var chkTopoIdle = document.getElementById("chkTopoIdle");
+  if (chkTopoIdle) chkTopoIdle.addEventListener("change", function(e) { showTopoIdle = !!e.target.checked; renderTopology(); });
+  window.addEventListener("mouseup", function() { dragging = false; });
+  canvas.addEventListener("mousemove", function(e) {
+    if (dragging) setIndex(xToIndex(e.clientX));
+    var rect = canvas.getBoundingClientRect();
+    var row = Math.floor((e.clientY - rect.top - TOP_AXIS_H) / ROW_H);
+    var idx = xToIndex(e.clientX);
+    if (row >= 0 && row < THREADS.length && SNAPSHOTS[idx]) {
+      var th = THREADS[row];
+      var entry = SNAPSHOTS[idx].th[th.key];
+      if (entry) {
+        var topF = entry[1] && entry[1].length ? decodeFrame(entry[1][0]) : null;
+        tooltip.style.display = "block";
+        tooltip.style.left = Math.min(window.innerWidth - 370, e.clientX + 16) + "px";
+        tooltip.style.top = Math.min(window.innerHeight - 110, e.clientY + 14) + "px";
+        tooltip.innerHTML =
+          "<div class='mono' style='display:flex;justify-content:space-between;gap:12px;font-weight:600;margin-bottom:4px;'><span>#" + esc(th.pid) + " · " + esc(th.name) + "</span><span style='color:#a1a1aa;'>T+" + fmtSec(SNAPSHOTS[idx].t) + "</span></div>" +
+          "<div style='color:#d4d4d8;margin-bottom:3px;'>状态：" + esc(STATE_LABELS[entry[0]] || "未知") + "</div>" +
+          (topF ? "<div class='mono' style='font-size:11px;color:#a1a1aa;'>" + esc(topF.func) + "()  " + esc(topF.file) + ":" + esc(topF.line) + "</div>" : "");
+        return;
+      }
+    }
+    tooltip.style.display = "none";
+  });
+  canvas.addEventListener("mouseleave", function() { tooltip.style.display = "none"; });
+  window.addEventListener("keydown", function(e) {
+    if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+    if (e.code === "Space") { e.preventDefault(); if (playing) stopPlayback(); else startPlayback(); }
+    else if (e.code === "ArrowRight") { stopPlayback(); setIndex(currentIndex + 1); }
+    else if (e.code === "ArrowLeft") { stopPlayback(); setIndex(currentIndex - 1); }
+  });
+  window.addEventListener("resize", drawSwimlane);
+
+  renderHeroAndDiag();
+  drawSwimlane();
+  renderTopology();
+  renderTree();
+})();
+</script>
+</body>
+</html>

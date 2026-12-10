@@ -1,0 +1,45 @@
+# Node / Frontend
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+
+# Local captures & runtime artifacts (keep demo presets or regenerate via python3 -m pyxray.demo_presets)
+reports/live_*.html
+reports/live_*.json
+reports/e2e_*.html
+reports/e2e_*.json
+reports/*.tmp
+.playwright-cli/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+.idea/
+

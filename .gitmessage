@@ -1,0 +1,15 @@
+# <type>(<scope>): <subject>  (50 字符以内，动词开头，不加句号)
+#
+# Type 可选值：
+#   feat     新功能            fix      缺陷修复
+#   perf     性能优化          refactor 代码重构
+#   style    视觉/格式调整     docs     文档更新
+#   test     测试用例/靶场     build    构建与依赖
+#   ci       CI/钩子配置       chore    杂项维护
+#
+# Scope 参考：
+#   cli | discovery | sampler | analyzer | memory | topology | report | ui | server | repo
+#
+# 正文（可选，空一行后填写改动背景与影响）：
+#
+# 页脚（可选，如 Closes #123 或 BREAKING CHANGE: ...）：
