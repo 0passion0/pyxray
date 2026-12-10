@@ -14,17 +14,25 @@ from pyxray.sampler.env_check import check_sampling_environment, format_env_diag
 from pyxray.ui.terminal import run_watch_tui
 
 
-def _cmd_list(as_json: bool) -> int:
+def _cmd_list(as_json: bool, lang: str = "zh") -> int:
     services = discover_all_services()
     if as_json:
         print(json.dumps([s.to_dict() for s in services], ensure_ascii=False, indent=2))
         return 0
 
     if not services:
-        print("当前未发现正在运行的 Python 服务（systemd / supervisor / 独立进程）。")
+        print(
+            "No active Python services detected (systemd / supervisor / standalone)."
+            if lang == "en"
+            else "当前未发现正在运行的 Python 服务（systemd / supervisor / 独立进程）。"
+        )
         return 0
 
-    header = f"{'来源':<12} {'服务名':<28} {'主 PID':<9} {'子进程':<7} {'框架类型':<18} {'启动命令'}"
+    header = (
+        f"{'SOURCE':<12} {'SERVICE':<28} {'MAIN PID':<9} {'WORKERS':<7} {'FRAMEWORK':<18} {'CMDLINE'}"
+        if lang == "en"
+        else f"{'来源':<12} {'服务名':<28} {'主 PID':<9} {'子进程':<7} {'框架类型':<18} {'启动命令'}"
+    )
     print(header)
     print("-" * 110)
     for svc in services:
@@ -35,12 +43,12 @@ def _cmd_list(as_json: bool) -> int:
     return 0
 
 
-def _cmd_env_check(as_json: bool) -> int:
+def _cmd_env_check(as_json: bool, lang: str = "zh") -> int:
     res = check_sampling_environment()
     if as_json:
         print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
     else:
-        print(format_env_diagnostics_text(res))
+        print(format_env_diagnostics_text(res, lang=lang))
     return 0
 
 
@@ -144,9 +152,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_list = sub.add_parser("list", help="自动扫描本机运行的 systemd / supervisor / 独立 Python 服务")
     p_list.add_argument("--json", action="store_true", dest="as_json", help="以 JSON 格式输出")
+    p_list.add_argument("--lang", choices=["en", "zh"], default="zh", help="Output language (en / zh)")
 
     p_env = sub.add_parser("env-check", help="检查 py-spy、CAP_SYS_PTRACE 权限与依赖环境")
     p_env.add_argument("--json", action="store_true", dest="as_json", help="以 JSON 格式输出")
+    p_env.add_argument("--lang", choices=["en", "zh"], default="zh", help="Output language (en / zh)")
 
     p_rec = sub.add_parser("record", help="定向无侵入采样指定时长并导出单文件交互式 HTML 报告")
     _add_target_flags(p_rec)
@@ -170,9 +180,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "list":
-            return _cmd_list(args.as_json)
+            return _cmd_list(args.as_json, lang=args.lang)
         if args.command == "env-check":
-            return _cmd_env_check(args.as_json)
+            return _cmd_env_check(args.as_json, lang=args.lang)
         if args.command == "record":
             return _cmd_record(args)
         if args.command == "watch":

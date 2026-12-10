@@ -15,6 +15,7 @@ class EnvIssue:
     title: str
     explanation: str
     fix_command: str
+    i18n: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -46,6 +47,7 @@ class EnvironmentCheckResult:
                     "title": i.title,
                     "explanation": i.explanation,
                     "fixCommand": i.fix_command,
+                    "i18n": i.i18n,
                 }
                 for i in self.issues
             ],
@@ -84,7 +86,7 @@ def _has_module(name: str) -> bool:
 
 
 def check_sampling_environment(pyspy_bin: str = "py-spy") -> EnvironmentCheckResult:
-    """Inspect host readiness for non-blocking py-spy sampling and emit Chinese fix tips."""
+    """Inspect host readiness for non-blocking py-spy sampling and emit bilingual fix tips."""
     pyspy_path = shutil.which(pyspy_bin)
     has_psutil = _has_module("psutil")
     has_rich = _has_module("rich")
@@ -96,57 +98,96 @@ def check_sampling_environment(pyspy_bin: str = "py-spy") -> EnvironmentCheckRes
     issues: List[EnvIssue] = []
 
     if pyspy_path is None:
+        en_i = {
+            "title": "External non-blocking sampler `py-spy` not found",
+            "explanation": (
+                "pyxray relies on `py-spy --nonblocking --idle --subprocesses` to read Python call stacks safely "
+                "from target process memory without pausing live traffic. `py-spy` is missing from PATH; "
+                "pyxray automatically falls back to non-intrusive Linux `/proc` kernel-state observation."
+            ),
+        }
+        zh_i = {
+            "title": "未检测到外部无阻塞采样器 py-spy",
+            "explanation": (
+                "pyxray 依赖 py-spy (--nonblocking --idle --subprocesses) 从目标进程内存安全读取 "
+                "Python 调用栈，不会暂停或侵入线上业务。当前 PATH 中未找到 py-spy 可执行文件；"
+                "在未安装时可自动切换至 /proc 线程内核态观测降级模式。"
+            ),
+        }
         issues.append(
             EnvIssue(
                 code="MISSING_PYSPY",
                 severity="error",
-                title="未检测到外部无阻塞采样器 py-spy",
-                explanation=(
-                    "pyxray 依赖 py-spy (--nonblocking --idle --subprocesses) 从目标进程内存安全读取 "
-                    "Python 调用栈，不会暂停或侵入线上业务。当前 PATH 中未找到 py-spy 可执行文件；"
-                    "在未安装时可自动切换至 /proc 线程内核态观测降级模式。"
-                ),
+                title=en_i["title"],
+                explanation=en_i["explanation"],
                 fix_command="pip install py-spy && py-spy --version",
+                i18n={"en": en_i, "zh": zh_i},
             )
         )
 
     if not is_root and not has_cap:
+        en_i = {
+            "title": "Missing `CAP_SYS_PTRACE` or root sampling privileges",
+            "explanation": (
+                "The Linux kernel requires root or `CAP_SYS_PTRACE` to read another process's memory. "
+                "Inside Docker or Kubernetes, grant the `SYS_PTRACE` capability to the diagnostic container."
+            ),
+        }
+        zh_i = {
+            "title": "缺少 CAP_SYS_PTRACE 或 root 采样权限",
+            "explanation": (
+                "Linux 内核要求读取其他进程内存时具备 root 权限或 CAP_SYS_PTRACE 能力。"
+                "若运行在 Docker / Kubernetes 容器中，请为诊断容器添加 SYS_PTRACE 能力。"
+            ),
+        }
         issues.append(
             EnvIssue(
                 code="MISSING_CAP_SYS_PTRACE",
                 severity="error",
-                title="缺少 CAP_SYS_PTRACE 或 root 采样权限",
-                explanation=(
-                    "Linux 内核要求读取其他进程内存时具备 root 权限或 CAP_SYS_PTRACE 能力。"
-                    "若运行在 Docker / Kubernetes 容器中，请为诊断容器添加 SYS_PTRACE 能力。"
-                ),
-                fix_command="sudo setcap cap_sys_ptrace=ep $(which py-spy)  # 或使用 sudo pyxray ...",
+                title=en_i["title"],
+                explanation=en_i["explanation"],
+                fix_command="sudo setcap cap_sys_ptrace=ep $(which py-spy)  # or run with sudo pyxray ...",
+                i18n={"en": en_i, "zh": zh_i},
             )
         )
 
     if ptrace_scope is not None and ptrace_scope >= 1 and not is_root and not has_cap:
+        en_i = {
+            "title": f"Yama ptrace_scope={ptrace_scope} restricts cross-process reads",
+            "explanation": "Kernel security policy blocks non-parent processes from calling `process_vm_readv` on target processes.",
+        }
+        zh_i = {
+            "title": f"系统 Yama ptrace_scope={ptrace_scope} 限制跨进程观测",
+            "explanation": "内核安全策略限制非父进程调用 process_vm_readv 读取目标进程堆栈。",
+        }
         issues.append(
             EnvIssue(
                 code="YAMA_PTRACE_RESTRICTED",
                 severity="warning",
-                title=f"系统 Yama ptrace_scope={ptrace_scope} 限制跨进程观测",
-                explanation=(
-                    "内核安全策略限制非父进程调用 process_vm_readv 读取目标进程堆栈。"
-                ),
+                title=en_i["title"],
+                explanation=en_i["explanation"],
                 fix_command="sudo sysctl -w kernel.yama.ptrace_scope=0",
+                i18n={"en": en_i, "zh": zh_i},
             )
         )
 
     if not has_psutil:
+        en_i = {
+            "title": "`psutil` not installed; native Linux `/proc` fallback active",
+            "explanation": "Installing `psutil` enriches cross-platform network and process metrics; native `/proc` parsing is already active.",
+        }
+        zh_i = {
+            "title": "未安装 psutil，已自动启用原生 Linux /proc 采集兜底",
+            "explanation": "安装 psutil 可进一步丰富跨平台网络连接与进程指标；当前已无缝启用原生 /proc 解析。",
+        }
         issues.append(
             EnvIssue(
                 code="MISSING_PSUTIL",
                 severity="warning",
-                title="未安装 psutil，已自动启用原生 Linux /proc 采集兜底",
-                explanation=(
-                    "安装 psutil 可进一步丰富跨平台网络连接与进程指标；当前已无缝启用原生 /proc 解析。"
-                ),
+                title=en_i["title"],
+                explanation=en_i["explanation"],
                 fix_command="pip install psutil rich typer",
+                i18n={"en": en_i, "zh": zh_i},
             )
         )
 
@@ -164,8 +205,30 @@ def check_sampling_environment(pyspy_bin: str = "py-spy") -> EnvironmentCheckRes
     )
 
 
-def format_env_diagnostics_text(result: EnvironmentCheckResult) -> str:
-    """Render clean, actionable Chinese diagnostics for CLI output."""
+def format_env_diagnostics_text(result: EnvironmentCheckResult, lang: str = "zh") -> str:
+    """Render clean, actionable bilingual diagnostics for CLI output."""
+    if lang == "en":
+        lines = [
+            "=== pyxray Sampling Environment Preflight ===",
+            f"• py-spy binary    : {result.pyspy_path or 'Not installed (using /proc fallback)'}",
+            f"• Privileges       : {'root' if result.is_root else 'non-root'} | CAP_SYS_PTRACE={'Available' if result.has_cap_sys_ptrace else 'Missing'}",
+            f"• ptrace_scope     : {result.ptrace_scope if result.ptrace_scope is not None else 'Unknown'}",
+            f"• psutil / rich    : psutil={'OK' if result.has_psutil else '/proc fallback'} | rich={'OK' if result.has_rich else 'plain text'}",
+        ]
+        if result.issues:
+            lines.append("")
+            lines.append("Diagnostics & One-Line Remediation:")
+            for idx, issue in enumerate(result.issues, 1):
+                tag = "[ACTION]" if issue.severity == "error" else "[TIP]"
+                t = issue.i18n.get("en", {}).get("title", issue.title)
+                exp = issue.i18n.get("en", {}).get("explanation", issue.explanation)
+                lines.append(f"  {idx}. {tag} {t}")
+                lines.append(f"     Why: {exp}")
+                lines.append(f"     Fix: {issue.fix_command}")
+        else:
+            lines.append("• Status           : Ready for zero-intrusion py-spy non-blocking sampling.")
+        return "\n".join(lines)
+
     lines = [
         "=== pyxray 采样环境体检 ===",
         f"• py-spy 路径      : {result.pyspy_path or '未安装 (将支持 /proc 降级观测)'}",
@@ -178,8 +241,10 @@ def format_env_diagnostics_text(result: EnvironmentCheckResult) -> str:
         lines.append("诊断提示与一键修复命令：")
         for idx, issue in enumerate(result.issues, 1):
             tag = "[需处理]" if issue.severity == "error" else "[建议]"
-            lines.append(f"  {idx}. {tag} {issue.title}")
-            lines.append(f"     原因: {issue.explanation}")
+            t = issue.i18n.get("zh", {}).get("title", issue.title)
+            exp = issue.i18n.get("zh", {}).get("explanation", issue.explanation)
+            lines.append(f"  {idx}. {tag} {t}")
+            lines.append(f"     原因: {exp}")
             lines.append(f"     修复: {issue.fix_command}")
     else:
         lines.append("• 状态             : 环境完全就绪，支持零侵入 py-spy 非阻塞采样。")

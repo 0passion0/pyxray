@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import type { MemoryConsumerItem, MemoryProfile } from '../types/pyxray';
+import { useI18n } from '../utils/I18nContext';
+import { tMemPattern } from '../utils/i18n';
 
 interface MemoryForensicsViewProps {
   memory?: MemoryProfile;
@@ -26,6 +28,7 @@ export function MemoryForensicsView({
   durationSec,
   onJumpToSnapshot,
 }: MemoryForensicsViewProps) {
+  const { lang, t, pick } = useI18n();
   const [filter, setFilter] = useState<ConsumerFilter>('all');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
@@ -46,7 +49,7 @@ export function MemoryForensicsView({
   if (!memory || !memory.summary) {
     return (
       <div className="surface-card rounded-xl p-10 text-center text-sm text-zinc-500">
-        当前报告未包含内存剖析数据，请重新采样或切换至 60 秒诊断报告。
+        {t('memUnavailable')}
       </div>
     );
   }
@@ -120,48 +123,50 @@ export function MemoryForensicsView({
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
-              <span className={`font-semibold ${verdictAccent}`}>真实内存剖析结论</span>
+              <span className={`font-semibold ${verdictAccent}`}>{t('memVerdictBadge')}</span>
               <span className="text-zinc-600">·</span>
-              <span>{s.dataSource}</span>
+              <span>{pick(s, 'dataSource', s.dataSource)}</span>
             </div>
             <h2 className="font-display text-lg sm:text-xl font-semibold tracking-tight text-zinc-50">
-              {s.verdictHeadline}
+              {pick(s, 'verdictHeadline', s.verdictHeadline)}
             </h2>
-            <p className="text-sm leading-relaxed text-zinc-400">{s.verdictDetail}</p>
+            <p className="text-sm leading-relaxed text-zinc-400">
+              {pick(s, 'verdictDetail', s.verdictDetail)}
+            </p>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 divide-x divide-white/[0.08] shrink-0 self-start">
             <div className="px-4 first:pl-0">
-              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">真实物理内存 (PSS)</div>
+              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">{t('memKpiPss')}</div>
               <div className="font-mono tabular-nums text-lg font-semibold text-zinc-50 whitespace-nowrap">
                 {s.realPssMb.toFixed(1)} MB
               </div>
-              <div className="text-[11px] text-emerald-400/90 whitespace-nowrap">服务实际消耗</div>
+              <div className="text-[11px] text-emerald-400/90 whitespace-nowrap">{t('memKpiPssSub')}</div>
             </div>
 
             <div className="px-4">
-              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">表观叠加 RSS</div>
+              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">{t('memKpiRss')}</div>
               <div className="font-mono tabular-nums text-lg font-semibold text-zinc-300 whitespace-nowrap">
                 {s.totalRssMb.toFixed(1)} MB
               </div>
               <div className="font-mono text-[11px] text-zinc-500 whitespace-nowrap">
-                虚高 +{s.rssInflationPct.toFixed(1)}%
+                {t('memKpiRssSub', { pct: s.rssInflationPct.toFixed(1) })}
               </div>
             </div>
 
             <div className="px-4">
-              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">独占私有 (USS)</div>
+              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">{t('memKpiUss')}</div>
               <div className="font-mono tabular-nums text-lg font-semibold text-zinc-100 whitespace-nowrap">
                 {s.totalUssMb.toFixed(1)} MB
               </div>
               <div className="font-mono text-[11px] text-zinc-500 whitespace-nowrap">
-                共享省 {s.sharedCowSavedMb.toFixed(1)} MB
+                {t('memKpiUssSub', { mb: s.sharedCowSavedMb.toFixed(1) })}
               </div>
             </div>
 
             <div className="px-4">
               <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">
-                {durationSec}s 净变化
+                {t('memKpiDelta', { sec: durationSec })}
               </div>
               <div
                 className={`font-mono tabular-nums text-lg font-semibold whitespace-nowrap ${
@@ -178,7 +183,7 @@ export function MemoryForensicsView({
             </div>
 
             <div className="px-4 last:pr-0">
-              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">重复定义冗余</div>
+              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">{t('memKpiDup')}</div>
               <div
                 className={`font-mono tabular-nums text-lg font-semibold whitespace-nowrap ${
                   s.duplicateWasteMb >= 20 ? 'text-amber-400' : 'text-zinc-200'
@@ -187,7 +192,7 @@ export function MemoryForensicsView({
                 {s.duplicateWasteMb.toFixed(1)} MB
               </div>
               <div className="font-mono text-[11px] text-zinc-500 whitespace-nowrap">
-                CoW 共享率 {s.cowEfficiencyPct.toFixed(1)}%
+                {t('memKpiCowRate', { pct: s.cowEfficiencyPct.toFixed(1) })}
               </div>
             </div>
           </div>
@@ -201,24 +206,24 @@ export function MemoryForensicsView({
           <div className="px-5 py-3.5 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-zinc-100">
-                {durationSec}s 内存变化轨迹（堆积与峰值识别）
+                {t('memTrendTitle', { sec: durationSec })}
               </h3>
               <p className="text-xs text-zinc-500 mt-0.5">
-                单向上扬代表内存堆积，锯齿波峰代表瞬时大对象；点击任意时间点可跳转回放
+                {t('memTrendSub')}
               </p>
             </div>
             <div className="flex items-center gap-4 text-[11.5px] text-zinc-400">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-0.5 bg-emerald-400 inline-block" />
-                真实 PSS
+                {t('memTrendPss')}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-0.5 bg-rose-400 inline-block" />
-                私有 USS
+                {t('memTrendUss')}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-0.5 border-t border-dashed border-zinc-400 inline-block" />
-                表观 RSS
+                {t('memTrendRss')}
               </span>
             </div>
           </div>
@@ -229,7 +234,7 @@ export function MemoryForensicsView({
                 viewBox={`0 0 ${svgW} ${svgH}`}
                 className="w-full h-auto block select-none"
                 role="img"
-                aria-label="服务内存时间走势图"
+                aria-label={t('memTrendAria')}
                 onMouseLeave={() => setHoverIdx(null)}
               >
                 <defs>
@@ -335,24 +340,24 @@ export function MemoryForensicsView({
                 })}
               </svg>
             ) : (
-              <div className="py-12 text-center text-xs text-zinc-500">采样点不足，无法绘制走势图</div>
+              <div className="py-12 text-center text-xs text-zinc-500">{t('memTrendInsufficient')}</div>
             )}
 
             {/* Readout strip below chart */}
             {activePoint && (
               <div className="mt-3 pt-3 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-3 text-xs font-mono tabular-nums">
                 <span className="text-zinc-400">
-                  时刻 <strong className="text-zinc-100">T+{(activePoint.t / 1000).toFixed(1)}s</strong>
+                  {t('memTimeLabel')} <strong className="text-zinc-100">T+{(activePoint.t / 1000).toFixed(1)}s</strong>
                 </span>
                 <div className="flex flex-wrap items-center gap-4">
                   <span className="text-emerald-400">
-                    真实 PSS <strong>{activePoint.pssMb.toFixed(1)} MB</strong>
+                    {t('memTrendPss')} <strong>{activePoint.pssMb.toFixed(1)} MB</strong>
                   </span>
                   <span className="text-rose-400">
-                    私有 USS <strong>{activePoint.ussMb.toFixed(1)} MB</strong>
+                    {t('memTrendUss')} <strong>{activePoint.ussMb.toFixed(1)} MB</strong>
                   </span>
                   <span className="text-zinc-400">
-                    表观 RSS <strong className="text-zinc-200">{activePoint.rssMb.toFixed(1)} MB</strong>
+                    {t('memTrendRss')} <strong className="text-zinc-200">{activePoint.rssMb.toFixed(1)} MB</strong>
                   </span>
                 </div>
               </div>
@@ -363,47 +368,54 @@ export function MemoryForensicsView({
         {/* Right: Memory Composition Breakdown */}
         <div className="lg:col-span-5 surface-card rounded-xl overflow-hidden flex flex-col">
           <div className="px-5 py-3.5 border-b border-white/[0.06]">
-            <h3 className="text-sm font-semibold text-zinc-100">真实内存构成拆解</h3>
+            <h3 className="text-sm font-semibold text-zinc-100">{t('memCompTitle')}</h3>
             <p className="text-xs text-zinc-500 mt-0.5">
-              按分配性质拆解 {s.realPssMb.toFixed(1)} MB 真实物理内存（PSS）的去向
+              {t('memCompSub', { mb: s.realPssMb.toFixed(1) })}
             </p>
           </div>
 
           <div className="p-5 space-y-4 flex-1">
             {/* Horizontal Stacked Composition Bar */}
             <div className="h-3 w-full rounded-md bg-zinc-900 overflow-hidden flex gap-0.5">
-              {categories.map((cat) => (
-                <div
-                  key={cat.name}
-                  style={{ width: `${Math.max(2, cat.pct)}%`, backgroundColor: cat.color }}
-                  title={`${cat.name}: ${cat.sizeMb} MB (${cat.pct}%)`}
-                  className="h-full first:rounded-l-md last:rounded-r-md transition-opacity hover:opacity-90"
-                />
-              ))}
+              {categories.map((cat) => {
+                const catName = pick(cat, 'name', cat.name);
+                return (
+                  <div
+                    key={cat.patternCode + cat.name}
+                    style={{ width: `${Math.max(2, cat.pct)}%`, backgroundColor: cat.color }}
+                    title={`${catName}: ${cat.sizeMb} MB (${cat.pct}%)`}
+                    className="h-full first:rounded-l-md last:rounded-r-md transition-opacity hover:opacity-90"
+                  />
+                );
+              })}
             </div>
 
             {/* Category Rows */}
             <div className="space-y-3">
-              {categories.map((cat) => (
-                <div key={cat.name} className="space-y-1">
-                  <div className="flex items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-2.5 h-2.5 rounded-[3px] shrink-0"
-                        style={{ backgroundColor: cat.color }}
-                      />
-                      <span className="font-medium text-zinc-200 truncate">{cat.name}</span>
+              {categories.map((cat) => {
+                const catName = pick(cat, 'name', cat.name);
+                const catDesc = pick(cat, 'description', cat.description);
+                return (
+                  <div key={cat.patternCode + cat.name} className="space-y-1">
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-[3px] shrink-0"
+                          style={{ backgroundColor: cat.color }}
+                        />
+                        <span className="font-medium text-zinc-200 truncate">{catName}</span>
+                      </div>
+                      <div className="font-mono tabular-nums whitespace-nowrap shrink-0">
+                        <span className="text-zinc-100 font-semibold">{cat.sizeMb.toFixed(1)} MB</span>
+                        <span className="text-zinc-500 ml-2 w-11 inline-block text-right">
+                          {cat.pct.toFixed(1)}%
+                        </span>
+                      </div>
                     </div>
-                    <div className="font-mono tabular-nums whitespace-nowrap shrink-0">
-                      <span className="text-zinc-100 font-semibold">{cat.sizeMb.toFixed(1)} MB</span>
-                      <span className="text-zinc-500 ml-2 w-11 inline-block text-right">
-                        {cat.pct.toFixed(1)}%
-                      </span>
-                    </div>
+                    <p className="text-[11.5px] text-zinc-500 pl-4.5 leading-snug">{catDesc}</p>
                   </div>
-                  <p className="text-[11.5px] text-zinc-500 pl-4.5 leading-snug">{cat.description}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
@@ -414,25 +426,25 @@ export function MemoryForensicsView({
         <div className="px-5 py-3.5 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-zinc-100">
-              是什么在占用内存？（重复定义 vs 内存堆积 vs 原生库与缓冲）
+              {t('memConsTitle')}
             </h3>
             <p className="text-xs text-zinc-500 mt-0.5">
-              结合 Linux /proc/smaps 内存段、多进程 CoW 共享率与 60s 堆栈活跃轨迹归因定位
+              {t('memConsSub')}
             </p>
           </div>
 
           <div
             className="inline-flex items-center rounded-lg border border-white/[0.08] bg-[#09090B] p-0.5"
             role="tablist"
-            aria-label="按内存占用形态筛选"
+            aria-label={t('memFilterAria')}
           >
             {(
               [
-                ['all', '全部'],
-                ['accumulation', '内存堆积'],
-                ['duplicate_definition', '重复定义'],
-                ['transient_spike', '瞬时峰值'],
-                ['other', '原生与常驻'],
+                ['all', t('memFilterAll')],
+                ['accumulation', t('memFilterAccum')],
+                ['duplicate_definition', t('memFilterDup')],
+                ['transient_spike', t('memFilterSpike')],
+                ['other', t('memFilterOther')],
               ] as [ConsumerFilter, string][]
             ).map(([code, label]) => (
               <button
@@ -456,11 +468,18 @@ export function MemoryForensicsView({
 
         <div className="divide-y divide-white/[0.055]">
           {filteredConsumers.length === 0 ? (
-            <div className="p-8 text-center text-xs text-zinc-500">当前筛选分类下无内存占用项</div>
+            <div className="p-8 text-center text-xs text-zinc-500">{t('memNoMatchCons')}</div>
           ) : (
             filteredConsumers.map((item: MemoryConsumerItem) => {
               const st = patternStyle(item.patternCode);
               const barW = Math.max(4, Math.min(100, item.pct));
+              const patternText = pick(item, 'patternLabel', tMemPattern(lang, item.patternCode, item.patternLabel));
+              const itemName = pick(item, 'name', item.name);
+              const itemLoc = pick(item, 'location', item.location);
+              const itemOwner = pick(item, 'owner', item.owner);
+              const itemEvidence = pick(item, 'evidence', item.evidence);
+              const itemSuggestion = pick(item, 'suggestion', item.suggestion);
+
               return (
                 <div
                   key={item.id}
@@ -469,23 +488,23 @@ export function MemoryForensicsView({
                   <div className="space-y-2 flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className={`text-xs font-semibold whitespace-nowrap ${st.text}`}>
-                        {item.patternLabel}
+                        {patternText}
                       </span>
                       <span className="text-zinc-700">·</span>
-                      <h4 className="text-[13.5px] font-semibold text-zinc-100">{item.name}</h4>
+                      <h4 className="text-[13.5px] font-semibold text-zinc-100">{itemName}</h4>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11.5px] text-zinc-400">
-                      <span>{item.location}</span>
+                      <span>{itemLoc}</span>
                       <span className="text-zinc-700">·</span>
-                      <span className="text-zinc-500">归属：{item.owner}</span>
+                      <span className="text-zinc-500">{t('memOwnerPrefix')}{itemOwner}</span>
                     </div>
 
-                    <p className="text-xs leading-relaxed text-zinc-400">{item.evidence}</p>
+                    <p className="text-xs leading-relaxed text-zinc-400">{itemEvidence}</p>
 
                     <p className="text-xs text-zinc-300/90">
-                      <span className="text-zinc-500">优化建议 · </span>
-                      {item.suggestion}
+                      <span className="text-zinc-500">{t('memAdvicePrefix')}</span>
+                      {itemSuggestion}
                     </p>
                   </div>
 
@@ -496,7 +515,7 @@ export function MemoryForensicsView({
                         {item.sizeMb.toFixed(1)} MB
                       </div>
                       <div className="text-[11px] text-zinc-500">
-                        占真实内存 {item.pct.toFixed(1)}%
+                        {t('memShareLabel', { pct: item.pct.toFixed(1) })}
                         {item.deltaMb > 0 && (
                           <span className="ml-1.5 text-rose-400 font-semibold">
                             (+{item.deltaMb.toFixed(1)} MB)
@@ -524,10 +543,10 @@ export function MemoryForensicsView({
         <div className="px-5 py-3.5 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-zinc-100">
-              进程树真实内存拆解矩阵（Master → Worker）
+              {t('memMatrixTitle')}
             </h3>
             <p className="text-xs text-zinc-500 mt-0.5">
-              PSS 才是多进程服务的真实物理占用；Worker 的 CoW 共享率越低，说明重复定义 / 私有拷贝越多
+              {t('memMatrixSub')}
             </p>
           </div>
           {onJumpToSnapshot && timeline.length > 0 && (
@@ -536,7 +555,7 @@ export function MemoryForensicsView({
               onClick={() => onJumpToSnapshot(timeline[timeline.length - 1].snapIdx)}
               className="inline-flex items-center gap-1 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer whitespace-nowrap"
             >
-              跳转至内存峰值快照
+              {t('memJumpPeak')}
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           )}
@@ -546,19 +565,20 @@ export function MemoryForensicsView({
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-[#0D0D10] text-zinc-500 border-b border-white/[0.06]">
-                <th className="py-3 px-5 font-medium">进程与角色</th>
-                <th className="py-3 px-4 font-medium text-right">表观 RSS</th>
-                <th className="py-3 px-4 font-medium text-right">真实 PSS</th>
-                <th className="py-3 px-4 font-medium text-right">私有 USS</th>
-                <th className="py-3 px-4 font-medium text-right">共享页</th>
-                <th className="py-3 px-4 font-medium text-right">CoW 共享率</th>
-                <th className="py-3 px-4 font-medium text-right">窗口变化</th>
-                <th className="py-3 px-5 font-medium text-right">占用形态诊断</th>
+                <th className="py-3 px-5 font-medium">{t('colProcRole')}</th>
+                <th className="py-3 px-4 font-medium text-right">{t('colApparentRss')}</th>
+                <th className="py-3 px-4 font-medium text-right">{t('colTruePss')}</th>
+                <th className="py-3 px-4 font-medium text-right">{t('colPrivateUss')}</th>
+                <th className="py-3 px-4 font-medium text-right">{t('colSharedPages')}</th>
+                <th className="py-3 px-4 font-medium text-right">{t('colCowRatio')}</th>
+                <th className="py-3 px-4 font-medium text-right">{t('colWindowDelta')}</th>
+                <th className="py-3 px-5 font-medium text-right">{t('colMemPattern')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05] font-mono tabular-nums">
               {processes.map((p) => {
                 const st = patternStyle(p.patternCode);
+                const procPattern = pick(p, 'patternLabel', tMemPattern(lang, p.patternCode, p.patternLabel));
                 return (
                   <tr key={p.pid} className="hover:bg-white/[0.02] transition-colors">
                     <td className="py-3 px-5">
@@ -591,7 +611,7 @@ export function MemoryForensicsView({
                       {p.deltaMb.toFixed(1)} MB
                     </td>
                     <td className={`py-3 px-5 text-right font-sans font-medium ${st.text}`}>
-                      {p.patternLabel}
+                      {procPattern}
                     </td>
                   </tr>
                 );

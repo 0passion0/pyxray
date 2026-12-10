@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Search } from 'lucide-react';
 import type { PyXrayReportPayload } from '../types/pyxray';
+import { useI18n } from '../utils/I18nContext';
+import { tSubTag } from '../utils/i18n';
 import {
   type FilteredProcessView,
   type FilteredThreadView,
@@ -64,6 +66,7 @@ export function ProcessStackTree({
   onActiveOnlyChange,
   onBusinessOnlyChange,
 }: ProcessStackTreeProps) {
+  const { lang, t } = useI18n();
   const [expandedStdlib, setExpandedStdlib] = useState<Record<string, boolean>>({});
   const [viewMode, setViewMode] = useState<'split' | 'all'>('split');
 
@@ -72,7 +75,7 @@ export function ProcessStackTree({
     searchQuery,
     activeOnly,
     businessOnly,
-  });
+  }, lang);
 
   const toggleStdlib = (threadKey: string) => {
     setExpandedStdlib((prev) => ({ ...prev, [threadKey]: !prev[threadKey] }));
@@ -122,7 +125,7 @@ export function ProcessStackTree({
       <div>
         {visibleFrames.length === 0 ? (
           <div className="py-6 text-center font-mono text-xs text-zinc-500">
-            当前过滤条件下无业务代码帧
+            {t('noBizFrames')}
           </div>
         ) : (
           <ol className="space-y-1">
@@ -157,13 +160,13 @@ export function ProcessStackTree({
                       <span className="text-zinc-500">:{fr.line}</span>
                       {isChanged && (
                         <span className="ml-2 font-sans text-[11px] font-medium text-zinc-100 underline decoration-zinc-400 underline-offset-2">
-                          变化帧
+                          {t('changedFrame')}
                         </span>
                       )}
                     </div>
                   </div>
                   <span className="text-[11px] text-zinc-500 whitespace-nowrap shrink-0">
-                    {fr.subTag}
+                    {tSubTag(lang, fr.subTag)}
                   </span>
                 </li>
               );
@@ -180,12 +183,12 @@ export function ProcessStackTree({
             {isExpanded ? (
               <>
                 <ChevronDown className="w-3.5 h-3.5" />
-                折叠底层标准库与空闲帧
+                {t('collapseStd')}
               </>
             ) : (
               <>
                 <ChevronRight className="w-3.5 h-3.5" />
-                展开 {collapsedCount} 个底层库 / 空闲帧
+                {t('expandStd', { n: collapsedCount })}
               </>
             )}
           </button>
@@ -200,11 +203,15 @@ export function ProcessStackTree({
       <div className="px-5 py-3.5 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-3">
           <h2 className="text-sm font-semibold text-zinc-100">
-            进程 → 线程 → 调用栈实时快照
+            {t('stackTitle')}
           </h2>
           {snap && (
             <span className="font-mono tabular-nums text-xs text-zinc-500">
-              快照 #{currentIndex + 1} / {payload.snapshots.length} · T+{formatSec(snap.t)}
+              {t('topoSnapMeta', {
+                idx: currentIndex + 1,
+                total: payload.snapshots.length,
+                sec: formatSec(snap.t),
+              })}
             </span>
           )}
         </div>
@@ -219,7 +226,7 @@ export function ProcessStackTree({
                 : 'text-zinc-500 hover:text-zinc-200'
             }`}
           >
-            分栏调试视图
+            {t('viewSplit')}
           </button>
           <button
             type="button"
@@ -230,7 +237,7 @@ export function ProcessStackTree({
                 : 'text-zinc-500 hover:text-zinc-200'
             }`}
           >
-            展开全部线程
+            {t('viewAll')}
           </button>
         </div>
       </div>
@@ -243,8 +250,8 @@ export function ProcessStackTree({
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            aria-label="搜索函数名、文件名或标签"
-            placeholder="搜索函数名、文件名或框架标签（如 views.py / requests / lock）..."
+            aria-label={t('searchAria')}
+            placeholder={t('searchPlaceholder')}
             className="w-full rounded-lg border border-white/[0.08] bg-[#09090B] pl-9 pr-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400 transition-colors"
           />
         </div>
@@ -256,7 +263,7 @@ export function ProcessStackTree({
             onChange={(e) => onActiveOnlyChange(e.target.checked)}
             className="rounded border-zinc-700 bg-[#09090B] accent-zinc-100 cursor-pointer"
           />
-          仅看活跃线程
+          {t('chkActiveOnly')}
         </label>
 
         <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer whitespace-nowrap shrink-0 select-none">
@@ -266,14 +273,14 @@ export function ProcessStackTree({
             onChange={(e) => onBusinessOnlyChange(e.target.checked)}
             className="rounded border-zinc-700 bg-[#09090B] accent-zinc-100 cursor-pointer"
           />
-          仅看业务代码帧
+          {t('chkBusinessOnly')}
         </label>
       </div>
 
       {/* Body */}
       {filteredProcs.length === 0 ? (
         <div className="py-14 text-center text-xs text-zinc-500">
-          当前搜索或过滤条件下没有匹配的进程与线程调用栈。
+          {t('noMatchedThreads')}
         </div>
       ) : viewMode === 'split' && focusedPair ? (
         <div className="grid grid-cols-1 lg:grid-cols-12" data-testid="process-tree">
@@ -322,7 +329,7 @@ export function ProcessStackTree({
                           </span>
                         </div>
                         <div className="mt-1 pl-3.5 font-mono text-[11px] text-zinc-500 truncate">
-                          {topFn ? `${topFn}()` : '空闲等待'}
+                          {topFn ? `${topFn}()` : t('idleWait')}
                         </div>
                       </button>
                     );
@@ -381,7 +388,7 @@ export function ProcessStackTree({
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums text-xs text-zinc-400">
                   <span>CPU {procView.cpuPct.toFixed(1)}%</span>
                   <span>RSS {procView.rssMb.toFixed(1)} MB</span>
-                  <span>线程 {procView.numThreads}</span>
+                  <span>{t('threadsCount', { n: procView.numThreads })}</span>
                   <span>FD {procView.openFds}</span>
                   <span>TCP {procView.tcpConns}</span>
                 </div>

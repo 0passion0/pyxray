@@ -1,5 +1,6 @@
 import { ArrowUpRight } from 'lucide-react';
 import type { DiagnosticSummary, MemorySummary, ReportMeta } from '../types/pyxray';
+import { useI18n } from '../utils/I18nContext';
 
 interface DiagnosisOverviewProps {
   meta: ReportMeta;
@@ -16,14 +17,15 @@ export function DiagnosisOverview({
   onJumpToThread,
   onOpenMemory,
 }: DiagnosisOverviewProps) {
+  const { t, pick } = useI18n();
   const isCritical = diagnostics.healthLevel === 'critical';
   const isWarning = diagnostics.healthLevel === 'warning';
 
   const healthLabel = isCritical
-    ? '高危性能告警'
+    ? t('healthCritical')
     : isWarning
-      ? '存在瓶颈提示'
-      : '运行状态健康';
+      ? t('healthWarning')
+      : t('healthHealthy');
 
   const healthColor = isCritical
     ? 'text-rose-400'
@@ -43,6 +45,9 @@ export function DiagnosisOverview({
     ? ((1 - comp.uniqueFrames / comp.rawFrameRefs) * 100).toFixed(1)
     : '0.0';
 
+  const headline = pick(diagnostics, 'summaryHeadline', diagnostics.summaryHeadline);
+  const plainSummary = pick(diagnostics, 'plainSummary', diagnostics.plainSummary);
+
   return (
     <section className="space-y-4">
       {/* Editorial Hero Verdict + Unboxed KPI Strip */}
@@ -60,61 +65,61 @@ export function DiagnosisOverview({
               <span aria-hidden="true" className="text-zinc-600">·</span>
               <span>{meta.serverType}</span>
               <span aria-hidden="true" className="text-zinc-600">·</span>
-              <span>{meta.discoveryMode} 自动发现</span>
+              <span>{t('autoDiscovery', { mode: meta.discoveryMode })}</span>
               <span aria-hidden="true" className="text-zinc-600">·</span>
               <span className="font-mono">Python {meta.pythonVersion}</span>
             </div>
 
             <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-zinc-50 text-balance">
-              {meta.serviceName} — {diagnostics.summaryHeadline}
+              {meta.serviceName} — {headline}
             </h1>
 
             <p className="text-sm leading-relaxed text-zinc-400">
-              {diagnostics.plainSummary}
+              {plainSummary}
             </p>
           </div>
 
           {/* Right: Unboxed Typographic Metric Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 divide-x divide-white/[0.08] shrink-0 self-start pt-1">
             <div className="px-4 first:pl-0">
-              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">采样窗口</div>
+              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">{t('kpiWindow')}</div>
               <div className="font-mono tabular-nums text-lg font-semibold text-zinc-100 whitespace-nowrap">
                 {meta.durationSec}s
               </div>
               <div className="font-mono text-[11px] text-zinc-500 whitespace-nowrap">
-                {meta.totalSnapshots} 帧快照
+                {t('kpiSnapshots', { n: meta.totalSnapshots })}
               </div>
             </div>
 
             <div className="px-4">
-              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">进程 / 线程</div>
+              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">{t('kpiProcThread')}</div>
               <div className="font-mono tabular-nums text-lg font-semibold text-zinc-100 whitespace-nowrap">
                 {meta.processCount} / {meta.totalThreadCount}
               </div>
               <div className="text-[11px] text-zinc-500 whitespace-nowrap">
-                完整进程树
+                {t('kpiFullTree')}
               </div>
             </div>
 
             <div className="px-4">
-              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">高危告警</div>
+              <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">{t('kpiCritAlerts')}</div>
               <div className={`font-mono tabular-nums text-lg font-semibold whitespace-nowrap ${criticalCount > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                {criticalCount} 项
+                {t('kpiCritCount', { n: criticalCount })}
               </div>
               <div className="text-[11px] text-zinc-500 whitespace-nowrap">
-                共 {diagnostics.findings.length} 条诊断
+                {t('kpiTotalFindings', { n: diagnostics.findings.length })}
               </div>
             </div>
 
             <div className="px-4 last:pr-0">
               {memorySummary ? (
                 <>
-                  <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">真实内存 (PSS)</div>
+                  <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">{t('kpiRealPss')}</div>
                   <div className="font-mono tabular-nums text-lg font-semibold text-zinc-100 whitespace-nowrap">
                     {memorySummary.realPssMb.toFixed(1)} MB
                   </div>
                   <div className="font-mono text-[11px] text-zinc-500 whitespace-nowrap">
-                    表观 RSS {memorySummary.totalRssMb.toFixed(0)}M
+                    {t('kpiApparentRss', { val: memorySummary.totalRssMb.toFixed(0) })}
                     {memorySummary.windowDeltaMb >= 2 && (
                       <span className="text-rose-400 ml-1">+{memorySummary.windowDeltaMb.toFixed(1)}M</span>
                     )}
@@ -122,7 +127,7 @@ export function DiagnosisOverview({
                 </>
               ) : (
                 <>
-                  <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">栈帧去重</div>
+                  <div className="text-[11px] text-zinc-500 mb-0.5 whitespace-nowrap">{t('kpiFrameDedup')}</div>
                   <div className="font-mono tabular-nums text-lg font-semibold text-zinc-100 whitespace-nowrap">
                     {savedPct}%
                   </div>
@@ -151,7 +156,10 @@ export function DiagnosisOverview({
                 : isWarn
                   ? 'text-amber-400'
                   : 'text-emerald-400';
-              const sevText = isCrit ? '高危' : isWarn ? '告警' : '提示';
+              const sevText = isCrit ? t('sevCritical') : isWarn ? t('sevWarning') : t('sevInfo');
+              const fTitle = pick(finding, 'title', finding.title);
+              const fDetail = pick(finding, 'detail', finding.detail);
+              const fSuggestion = pick(finding, 'suggestion', finding.suggestion);
 
               return (
                 <article
@@ -161,7 +169,7 @@ export function DiagnosisOverview({
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-3">
                       <h2 className="text-[13px] font-semibold text-zinc-100 leading-snug">
-                        {finding.title}
+                        {fTitle}
                       </h2>
                       <span className={`font-mono tabular-nums text-xs font-semibold whitespace-nowrap shrink-0 ${sevColor}`}>
                         {sevText}
@@ -180,17 +188,17 @@ export function DiagnosisOverview({
                     )}
 
                     <p className="text-xs leading-relaxed text-zinc-400">
-                      {finding.detail}
+                      {fDetail}
                     </p>
                   </div>
 
                   <div className="pt-2.5 border-t border-white/[0.06] flex items-center justify-between gap-2 text-[11.5px]">
                     <p
                       className="text-zinc-300/90 truncate"
-                      title={`建议：${finding.suggestion}`}
+                      title={`${t('adviceTooltipPrefix')}${fSuggestion}`}
                     >
-                      <span className="text-zinc-500">建议 · </span>
-                      {finding.suggestion}
+                      <span className="text-zinc-500">{t('advicePrefix')}</span>
+                      {fSuggestion}
                     </p>
                     {finding.affectedThread && onJumpToThread ? (
                       <button
@@ -198,7 +206,7 @@ export function DiagnosisOverview({
                         onClick={() => onJumpToThread(finding.affectedThread!)}
                         className="inline-flex items-center gap-0.5 font-medium text-zinc-100 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        定位
+                        {t('btnLocate')}
                         <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400" />
                       </button>
                     ) : (finding.category === 'memory_accumulation' || finding.category === 'memory_duplication') &&
@@ -208,7 +216,7 @@ export function DiagnosisOverview({
                         onClick={onOpenMemory}
                         className="inline-flex items-center gap-0.5 font-medium text-zinc-100 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        内存剖析
+                        {t('btnMemForensics')}
                         <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400" />
                       </button>
                     ) : null}

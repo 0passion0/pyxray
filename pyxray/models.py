@@ -23,13 +23,13 @@ class FrameCategory(IntEnum):
 
 
 CATEGORY_LABELS: Dict[int, str] = {
-    FrameCategory.BUSINESS: "业务代码",
-    FrameCategory.FRAMEWORK: "框架处理",
-    FrameCategory.DB_IO: "数据库 IO",
-    FrameCategory.NET_IO: "网络/磁盘 IO",
-    FrameCategory.LOCK: "锁竞争/同步阻塞",
-    FrameCategory.STDLIB_THIRDPARTY: "标准库/第三方库",
-    FrameCategory.IDLE: "空闲等待",
+    FrameCategory.BUSINESS: "Business Code",
+    FrameCategory.FRAMEWORK: "Framework",
+    FrameCategory.DB_IO: "Database IO",
+    FrameCategory.NET_IO: "Network / Disk IO",
+    FrameCategory.LOCK: "Lock / Sync Blocking",
+    FrameCategory.STDLIB_THIRDPARTY: "Stdlib / 3rd-Party",
+    FrameCategory.IDLE: "Idle Wait",
 }
 
 
@@ -43,12 +43,12 @@ class ThreadState(IntEnum):
 
 
 THREAD_STATE_LABELS: Dict[int, str] = {
-    ThreadState.CPU_RUNNING: "CPU运行中",
-    ThreadState.IO_WAIT: "IO等待",
-    ThreadState.LOCK_WAIT: "锁等待",
-    ThreadState.IDLE: "空闲Idle",
-    ThreadState.SUSPECTED_STUCK: "疑似卡死",
-    ThreadState.EVENT_LOOP_BLOCKED: "事件循环阻塞",
+    ThreadState.CPU_RUNNING: "CPU Running",
+    ThreadState.IO_WAIT: "IO Wait",
+    ThreadState.LOCK_WAIT: "Lock Wait",
+    ThreadState.IDLE: "Idle",
+    ThreadState.SUSPECTED_STUCK: "Suspected Stuck",
+    ThreadState.EVENT_LOOP_BLOCKED: "Event Loop Blocked",
 }
 
 
@@ -124,6 +124,7 @@ class DiagnosticFinding:
     affected_thread: Optional[str] = None
     ratio_pct: float = 0.0
     sample_frame: str = ""
+    i18n: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -146,6 +147,7 @@ class DiagnosticReport:
     plain_summary: str
     findings: List[DiagnosticFinding] = field(default_factory=list)
     hotspots: List[HotspotItem] = field(default_factory=list)
+    i18n: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
 
 class SnapshotRingBuffer:
@@ -344,6 +346,7 @@ def build_compact_payload(
             "affectedThread": f.affected_thread,
             "ratioPct": round(f.ratio_pct, 1),
             "sampleFrame": f.sample_frame,
+            "i18n": f.i18n,
         }
         for f in diagnostics.findings
     ]
@@ -394,6 +397,7 @@ def build_compact_payload(
             "healthLevel": diagnostics.health_level,
             "summaryHeadline": diagnostics.summary_headline,
             "plainSummary": diagnostics.plain_summary,
+            "i18n": diagnostics.i18n,
             "findings": findings_json,
             "hotspots": hotspots_json,
         },

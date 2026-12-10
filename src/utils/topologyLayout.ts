@@ -1,5 +1,6 @@
 import type { DecodedFrame, PyXrayReportPayload } from '../types/pyxray';
-import { decodeFrame, THREAD_STATE_LABELS } from './replayEngine';
+import { type Lang, pickText, t, tLoopLabel, tMemPattern, tStateLabel, tSubTag } from './i18n';
+import { decodeFrame } from './replayEngine';
 
 export interface TopologyStackStep {
   frame: DecodedFrame;
@@ -52,8 +53,12 @@ export interface TopologyModel {
   processes: TopologyProcessNode[];
 }
 
-/** Generate a clear, plain-Chinese "现在在干嘛" description from live thread state & top frames. */
-export function describeThreadActivity(state: number, frames: DecodedFrame[]): string {
+/** Generate a clear plain-language live activity narration from thread state & top frames. */
+export function describeThreadActivity(
+  state: number,
+  frames: DecodedFrame[],
+  lang: Lang = 'en'
+): string {
   const top = frames[0];
   const biz = frames.find((f) => f.category === 0);
   const topFn = top ? `${top.func}()` : '';
@@ -61,45 +66,47 @@ export function describeThreadActivity(state: number, frames: DecodedFrame[]): s
 
   if (state === 5) {
     if (frames.some((f) => f.file.includes('requests') || f.file.includes('urllib3'))) {
-      return `事件循环阻塞：同步 HTTP 请求卡住主循环（${bizFn}）`;
+      return t(lang, 'eventLoopSyncHttp', { target: bizFn });
     }
     if (frames.some((f) => f.file.includes('time.sleep') || f.func === 'sleep')) {
-      return `事件循环阻塞：主线程执行同步 sleep（${bizFn}）`;
+      return t(lang, 'eventLoopSyncSleep', { target: bizFn });
     }
-    return `事件循环阻塞：主线程被同步操作卡住（${bizFn}）`;
+    return t(lang, 'eventLoopSyncGeneric', { target: bizFn });
   }
   if (state === 4) {
-    return `疑似卡死：连续停留在 ${bizFn || topFn} 未推进`;
+    return t(lang, 'suspectedStuck', { target: bizFn || topFn });
   }
   if (state === 2 || frames.some((f) => f.category === 4)) {
-    return `锁竞争等待：阻塞在线程锁获取（${bizFn || topFn}）`;
+    return t(lang, 'lockWait', { target: bizFn || topFn });
   }
   if (state === 3) {
-    if (frames.some((f) => f.file.includes('arbiter'))) return '主控进程轮询守护 Worker 心跳';
+    if (frames.some((f) => f.file.includes('arbiter'))) return t(lang, 'masterPoll');
     if (frames.some((f) => f.file.includes('selectors') || f.file.includes('asyncio'))) {
-      return '事件循环空闲，等待新请求到达';
+      return t(lang, 'eventLoopWait');
     }
-    return '线程池空闲待命，等待任务分发';
+    return t(lang, 'poolIdle');
   }
   if (frames.some((f) => f.category === 2)) {
-    return `数据库 IO 等待：执行 SQL 查询（${bizFn}）`;
+    return t(lang, 'dbIoWait', { target: bizFn });
   }
   if (frames.some((f) => f.category === 3)) {
-    return `网络/外部 IO 等待：等待下游接口响应（${bizFn}）`;
+    return t(lang, 'netIoWait', { target: bizFn });
   }
   if (biz) {
-    return `CPU 执行业务逻辑：${biz.func}()`;
+    return t(lang, 'cpuBizExec', { target: `${biz.func}()` });
   }
   if (top) {
-    return `框架调度处理：${top.subTag || top.func}()`;
+    const tag = tSubTag(lang, top.subTag) || top.func;
+    return t(lang, 'fwDispatch', { target: `${tag}()` });
   }
-  return THREAD_STATE_LABELS[state] ?? '运行中';
+  return tStateLabel(lang, state) || t(lang, 'runningFallback');
 }
 
 /** Build the live concurrent Process -> Thread -> Call-Stack topology model for snapshot index. */
 export function buildTopologyModel(
   payload: PyXrayReportPayload,
-  snapshotIndex: number
+  snapshotIndex: number,
+  lang: Lang = 'en'
 ): TopologyModel {
   const snap = payload.snapshots[snapshotIndex];
   const prevSnap = snapshotIndex > 0 ? payload.snapshots[snapshotIndex - 1] : null;
@@ -120,7 +127,7 @@ export function buildTopologyModel(
     const ussMb = pm[7] != null && pm[7] > 0 ? pm[7] : (memRow?.ussMb ?? rssMb);
 
     const procThreads = payload.threads
-      .filter((t) => t.pid === proc.pid)
+      .filter((th) => th.pid === proc.pid)
       .map((th) => {
         const entry = snap.th[th.key];
         const state = entry ? entry[0] : 3;
@@ -139,16 +146,7 @@ export function buildTopologyModel(
           prevEntry[1][0] === frameIds[0] &&
           prevEntry[0] === state;
         const isLooping = state === 3 || state === 4 || state === 5 || state === 2 || sameTopAsPrev;
-        const loopLabel =
-          state === 5
-            ? '阻塞循环 ↻'
-            : state === 4
-              ? '持续卡住 ↻'
-              : state === 2
-                ? '锁自旋/等待 ↻'
-                : state === 3
-                  ? '事件等待 ↻'
-                  : '持续执行 ↻';
+        const loopLabel = tLoopLabel(lang, state);
 
         // Build top-down call chain (caller -> callee) up to 4 most meaningful nodes for the graph
         const callerToCallee = decoded.slice().reverse();
@@ -183,12 +181,12 @@ export function buildTopologyModel(
           name: th.name,
           isMain: th.isMain,
           state,
-          stateLabel: THREAD_STATE_LABELS[state] ?? '未知',
+          stateLabel: tStateLabel(lang, state),
           dominantCat: domCat,
-          whatDoing: describeThreadActivity(state, decoded),
+          whatDoing: describeThreadActivity(state, decoded, lang),
           isLooping,
           loopLabel,
-          topFunc: top ? `${top.func}()` : '空闲',
+          topFunc: top ? `${top.func}()` : t(lang, 'idleShort'),
           topLocation: top ? `${shortFile}:${top.line}` : '',
           chain,
           totalFrames: decoded.length,
@@ -196,9 +194,9 @@ export function buildTopologyModel(
         };
       });
 
-    const hasCrit = procThreads.some((t) => t.state === 5 || t.state === 4 || t.state === 2);
-    const hasIo = procThreads.some((t) => t.state === 1);
-    const hasActive = procThreads.some((t) => t.state !== 3);
+    const hasCrit = procThreads.some((th) => th.state === 5 || th.state === 4 || th.state === 2);
+    const hasIo = procThreads.some((th) => th.state === 1);
+    const hasActive = procThreads.some((th) => th.state !== 3);
     const severity: TopologyProcessNode['severity'] = hasCrit
       ? 'critical'
       : hasIo
@@ -208,9 +206,14 @@ export function buildTopologyModel(
           : 'idle';
 
     const leadThread =
-      procThreads.find((t) => t.state === 5 || t.state === 4 || t.state === 2) ??
-      procThreads.find((t) => t.state !== 3) ??
+      procThreads.find((th) => th.state === 5 || th.state === 4 || th.state === 2) ??
+      procThreads.find((th) => th.state !== 3) ??
       procThreads[0];
+
+    const memPatternCode = memRow?.patternCode ?? 'healthy';
+    const memPatternLabel = memRow
+      ? pickText(lang, memRow, 'patternLabel', tMemPattern(lang, memPatternCode))
+      : tMemPattern(lang, 'healthy');
 
     return {
       pid: proc.pid,
@@ -225,9 +228,9 @@ export function buildTopologyModel(
       openFds: pm[3] ?? 0,
       tcpConns: pm[4] ?? 0,
       memDeltaMb: memRow?.deltaMb ?? 0,
-      memPatternCode: memRow?.patternCode ?? 'healthy',
-      memPatternLabel: memRow?.patternLabel ?? '内存平稳',
-      statusSummary: leadThread ? leadThread.whatDoing : '进程待命中',
+      memPatternCode,
+      memPatternLabel,
+      statusSummary: leadThread ? leadThread.whatDoing : t(lang, 'procIdleSummary'),
       severity,
       threads: procThreads,
     };

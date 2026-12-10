@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import type { PyXrayReportPayload } from '../types/pyxray';
+import { useI18n } from '../utils/I18nContext';
+import { tSubTag } from '../utils/i18n';
 import {
   buildTopologyModel,
   type TopologyProcessNode,
@@ -56,12 +58,13 @@ export function RuntimeTopologyGraph({
   onSelectThread,
   onOpenMemory,
 }: RuntimeTopologyGraphProps) {
+  const { lang, t } = useI18n();
   const [selectedPid, setSelectedPid] = useState<number | null>(null);
   const [showIdleThreads, setShowIdleThreads] = useState<boolean>(true);
 
   const model = useMemo(
-    () => buildTopologyModel(payload, currentIndex),
-    [payload, currentIndex]
+    () => buildTopologyModel(payload, currentIndex, lang),
+    [payload, currentIndex, lang]
   );
 
   // Compute clean SVG topology layout matching the sketch:
@@ -71,7 +74,7 @@ export function RuntimeTopologyGraph({
   const layout = useMemo(() => {
     const PROC_W = 248;
     const PROC_H = 114;
-    const THREAD_W = 196;
+    const THREAD_W = 210;
     const THREAD_H = 74;
     const THREAD_GAP = 24;
     const PROC_GAP = 56;
@@ -212,11 +215,14 @@ export function RuntimeTopologyGraph({
       <div className="px-5 py-3.5 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-2.5">
           <h2 className="text-sm font-semibold text-zinc-100">
-            并发进程 · 线程 · 调用链实时运行拓扑图
+            {t('topoTitle')}
           </h2>
           <span className="font-mono text-xs text-zinc-500">
-            快照 #{currentIndex + 1} / {payload.snapshots.length} · T+
-            {(model.elapsedMs / 1000).toFixed(1)}s
+            {t('topoSnapMeta', {
+              idx: currentIndex + 1,
+              total: payload.snapshots.length,
+              sec: `${(model.elapsedMs / 1000).toFixed(1)}s`,
+            })}
           </span>
         </div>
 
@@ -224,19 +230,19 @@ export function RuntimeTopologyGraph({
           <div className="hidden sm:flex items-center gap-3.5 text-zinc-400">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
-              CPU/业务执行
+              {t('topoLegendBiz')}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
-              DB/网络 IO
+              {t('topoLegendIo')}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-              阻塞/锁/卡死
+              {t('topoLegendBlock')}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-zinc-600 inline-block" />
-              空闲等待 ↻
+              {t('topoLegendIdle')}
             </span>
           </div>
 
@@ -247,7 +253,7 @@ export function RuntimeTopologyGraph({
               onChange={(e) => setShowIdleThreads(e.target.checked)}
               className="rounded border-zinc-700 bg-zinc-900 accent-zinc-100"
             />
-            显示空闲线程
+            {t('topoShowIdle')}
           </label>
         </div>
       </div>
@@ -259,7 +265,7 @@ export function RuntimeTopologyGraph({
           className="w-full h-auto block select-none"
           style={{ minWidth: `${Math.min(1180, layout.totalW)}px` }}
           role="img"
-          aria-label="多进程并发与线程调用链动态拓扑图"
+          aria-label={t('topoAria')}
         >
           <defs>
             <pattern id="topoDots" width="24" height="24" patternUnits="userSpaceOnUse">
@@ -322,7 +328,8 @@ export function RuntimeTopologyGraph({
             const x2 = next.x;
             const y = pp.y + pp.h / 2;
             const midX = (x1 + x2) / 2;
-            const label = pp.proc.role === 'Master' ? 'fork / 管控' : '并发执行';
+            const label = pp.proc.role === 'Master' ? t('topoMasterConn') : t('topoWorkerConn');
+            const badgeW = Math.max(76, label.length * 6.8 + 18);
             return (
               <g key={`conc-${pp.proc.pid}-${next.proc.pid}`}>
                 <line
@@ -335,9 +342,9 @@ export function RuntimeTopologyGraph({
                   strokeDasharray={pp.proc.role === 'Master' ? '5 4' : undefined}
                 />
                 <rect
-                  x={midX - 38}
+                  x={midX - badgeW / 2}
                   y={y - 12}
-                  width={76}
+                  width={badgeW}
                   height={24}
                   rx={6}
                   fill="#111114"
@@ -501,7 +508,7 @@ export function RuntimeTopologyGraph({
                   fill="#A1A1AA"
                   fontSize={10.5}
                 >
-                  {clip(p.statusSummary, 22)}
+                  {clip(p.statusSummary, lang === 'en' ? 30 : 22)}
                 </text>
 
                 {/* CPU & Real PSS Memory Strip */}
@@ -564,7 +571,7 @@ export function RuntimeTopologyGraph({
                   fontSize={10}
                   fontFamily="JetBrains Mono, monospace"
                 >
-                  线程 {p.numThreads} · FD {p.openFds} · TCP {p.tcpConns}
+                  {t('topoProcMetrics', { th: p.numThreads, fd: p.openFds, tcp: p.tcpConns })}
                 </text>
               </g>
             );
@@ -632,7 +639,7 @@ export function RuntimeTopologyGraph({
                       fill={th.state === 3 ? '#71717A' : '#D4D4D8'}
                       fontSize={10.5}
                     >
-                      {clip(th.whatDoing, 20)}
+                      {clip(th.whatDoing, lang === 'en' ? 28 : 20)}
                     </text>
 
                     {/* Top executing function + loop tag */}
@@ -643,8 +650,10 @@ export function RuntimeTopologyGraph({
                       fontSize={10}
                       fontFamily="JetBrains Mono, monospace"
                     >
-                      {clip(th.topFunc, 18)}
-                      {th.isLooping ? ` · ${th.loopLabel}` : ''}
+                      {clip(
+                        `${th.topFunc}${th.isLooping ? ` · ${th.loopLabel}` : ''}`,
+                        lang === 'en' ? 30 : 24
+                      )}
                     </text>
                   </g>
 
@@ -708,7 +717,7 @@ export function RuntimeTopologyGraph({
                           fill={fCol}
                           fontSize={9.5}
                         >
-                          {clip(fr.subTag || (isLeaf ? '当前执行点' : ''), 10)}
+                          {clip(tSubTag(lang, fr.subTag) || (isLeaf ? t('topoLeafTag') : ''), lang === 'en' ? 14 : 10)}
                         </text>
                       </g>
                     );
@@ -724,7 +733,7 @@ export function RuntimeTopologyGraph({
       {focusedInfo && (
         <div className="px-5 py-3.5 bg-[#0D0D10] border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
-            <span className="text-zinc-500 whitespace-nowrap">当前聚焦节点</span>
+            <span className="text-zinc-500 whitespace-nowrap">{t('topoFocusedNode')}</span>
             <span className="font-mono font-semibold text-zinc-100 whitespace-nowrap">
               [{focusedInfo.proc.role}] PID {focusedInfo.proc.pid}
               {focusedInfo.thread ? ` → ${focusedInfo.thread.name}` : ''}
@@ -740,13 +749,13 @@ export function RuntimeTopologyGraph({
               CPU <strong className="text-zinc-100">{focusedInfo.proc.cpuPct.toFixed(1)}%</strong>
             </span>
             <span className="text-zinc-400">
-              真实 PSS <strong className="text-emerald-400">{focusedInfo.proc.pssMb.toFixed(1)} MB</strong>
+              {t('topoRealPss')} <strong className="text-emerald-400">{focusedInfo.proc.pssMb.toFixed(1)} MB</strong>
             </span>
             <span className="text-zinc-400">
-              表观 RSS <strong className="text-zinc-200">{focusedInfo.proc.rssMb.toFixed(1)} MB</strong>
+              {t('topoApparentRss')} <strong className="text-zinc-200">{focusedInfo.proc.rssMb.toFixed(1)} MB</strong>
             </span>
             <span className="text-zinc-400">
-              内存形态{' '}
+              {t('topoMemPattern')}{' '}
               <strong
                 className={
                   focusedInfo.proc.memPatternCode === 'accumulation'
@@ -765,7 +774,7 @@ export function RuntimeTopologyGraph({
                 onClick={onOpenMemory}
                 className="inline-flex items-center gap-0.5 font-sans font-medium text-zinc-100 hover:text-white cursor-pointer whitespace-nowrap"
               >
-                查看内存剖析
+                {t('topoViewMem')}
                 <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400" />
               </button>
             )}

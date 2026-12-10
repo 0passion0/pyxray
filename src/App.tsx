@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download, Languages } from 'lucide-react';
 import { ArchitectureCliView } from './components/ArchitectureCliView';
 import { DiagnosisOverview } from './components/DiagnosisOverview';
 import { FlamegraphView } from './components/FlamegraphView';
@@ -14,12 +14,14 @@ import type {
   PyXrayReportPayload,
   ReportListItem,
 } from './types/pyxray';
+import { useI18n } from './utils/I18nContext';
 import { formatBytes } from './utils/replayEngine';
 
 type TopSection = 'replay' | 'discovery' | 'cli';
 type ReplaySubTab = 'timeline' | 'memory' | 'flamegraph';
 
 export default function App() {
+  const { lang, toggleLang, t } = useI18n();
   const [section, setSection] = useState<TopSection>('replay');
   const [subTab, setSubTab] = useState<ReplaySubTab>('timeline');
 
@@ -65,7 +67,7 @@ export default function App() {
     setPlaying(false);
     try {
       const res = await fetch(`/api/reports/${encodeURIComponent(id)}`);
-      if (!res.ok) throw new Error('无法加载指定诊断报告');
+      if (!res.ok) throw new Error('__LOADING_ERROR__');
       const data: PyXrayReportPayload = await res.json();
       setPayload(data);
       setActiveReportId(id);
@@ -79,7 +81,7 @@ export default function App() {
       const firstFindingThread = data.diagnostics.findings.find((f) => f.affectedThread)?.affectedThread ?? null;
       setSelectedThreadKey(firstFindingThread);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : '加载报告失败');
+      setLoadError(err instanceof Error ? err.message : '__LOADING_ERROR__');
     } finally {
       setLoadingReport(false);
     }
@@ -158,7 +160,7 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || '实时采样失败');
+        throw new Error(data.error || '__LIVE_SAMPLE_FAILED__');
       }
       await fetchReportList();
       setPayload(data.payload);
@@ -171,7 +173,7 @@ export default function App() {
       setSection('replay');
       setSubTab('timeline');
     } catch (err) {
-      setRecordError(err instanceof Error ? err.message : '实时采样失败');
+      setRecordError(err instanceof Error ? err.message : '__LIVE_SAMPLE_FAILED__');
     } finally {
       setRecordingKind(null);
     }
@@ -228,7 +230,7 @@ export default function App() {
             <span>pyxray</span>
           </a>
 
-          <nav className="flex items-center gap-8 text-[13.5px] font-medium" aria-label="主导航">
+          <nav className="flex items-center gap-8 text-[13.5px] font-medium" aria-label={t('ariaMainNav')}>
             <button
               type="button"
               onClick={() => setSection('replay')}
@@ -238,7 +240,7 @@ export default function App() {
                   : 'border-transparent text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              回放与诊断
+              {t('navReplay')}
             </button>
             <button
               type="button"
@@ -249,7 +251,7 @@ export default function App() {
                   : 'border-transparent text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              服务发现与采样
+              {t('navDiscovery')}
             </button>
             <button
               type="button"
@@ -260,19 +262,32 @@ export default function App() {
                   : 'border-transparent text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              CLI 与架构
+              {t('navCli')}
             </button>
           </nav>
 
-          <button
-            type="button"
-            onClick={handleExportHtml}
-            disabled={!payload}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 hover:bg-white disabled:opacity-50 text-zinc-950 px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            导出单文件 HTML
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="lang-toggle"
+              onClick={toggleLang}
+              aria-label={t('langSwitchAria')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#18181B] hover:bg-zinc-800 text-zinc-200 px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Languages className="w-3.5 h-3.5 text-zinc-400" />
+              {t('langSwitchBtn')}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportHtml}
+              disabled={!payload}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 hover:bg-white disabled:opacity-50 text-zinc-950 px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {t('btnExportHtml')}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -284,7 +299,7 @@ export default function App() {
               <div
                 className="flex flex-wrap items-center gap-2"
                 role="group"
-                aria-label="选择诊断采样报告"
+                aria-label={t('ariaSelectReport')}
               >
                 {reports.map((r) => {
                   const isActive = r.id === activeReportId;
@@ -311,7 +326,7 @@ export default function App() {
               <div
                 className="inline-flex items-center rounded-lg border border-white/[0.08] bg-[#111114] p-0.5 shrink-0"
                 role="tablist"
-                aria-label="分析视图切换"
+                aria-label={t('ariaSwitchView')}
               >
                 <button
                   type="button"
@@ -324,7 +339,7 @@ export default function App() {
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  时间轴模拟回放
+                  {t('tabTimeline')}
                 </button>
                 <button
                   type="button"
@@ -337,7 +352,7 @@ export default function App() {
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  真实内存与占用诊断
+                  {t('tabMemory')}
                 </button>
                 <button
                   type="button"
@@ -350,7 +365,7 @@ export default function App() {
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  60s 聚合火焰图与热点
+                  {t('tabFlame', { sec: payload?.meta.durationSec ?? 60 })}
                 </button>
               </div>
             </div>
@@ -368,7 +383,7 @@ export default function App() {
                 className="rounded-xl border border-rose-500/30 bg-[#111114] p-6 text-sm text-rose-300"
                 role="alert"
               >
-                {loadError}
+                {loadError === '__LOADING_ERROR__' ? t('loadingError') : loadError}
               </div>
             )}
 
@@ -457,7 +472,7 @@ export default function App() {
             envCheck={envCheck}
             loadingDiscovery={loadingDiscovery}
             recordingKind={recordingKind}
-            recordError={recordError}
+            recordError={recordError === '__LIVE_SAMPLE_FAILED__' ? t('liveSampleFailed') : recordError}
             onRefreshDiscovery={refreshDiscovery}
             onRunLiveTargetRecord={handleRunLiveTargetRecord}
           />

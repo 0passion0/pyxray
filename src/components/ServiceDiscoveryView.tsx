@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Copy, Play, RefreshCw } from 'lucide-react';
 import type { DiscoveredServiceItem, EnvCheckResult } from '../types/pyxray';
+import { useI18n } from '../utils/I18nContext';
 
 interface ServiceDiscoveryViewProps {
   services: DiscoveredServiceItem[];
@@ -21,6 +22,7 @@ export function ServiceDiscoveryView({
   onRefreshDiscovery,
   onRunLiveTargetRecord,
 }: ServiceDiscoveryViewProps) {
+  const { t, pick } = useI18n();
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
 
   const copyCommand = async (cmd: string) => {
@@ -39,11 +41,10 @@ export function ServiceDiscoveryView({
       <section className="surface-card rounded-xl p-6">
         <div className="mb-5">
           <h2 className="font-display text-base font-semibold text-zinc-100">
-            端到端实战靶场：真实多进程无侵入采样
+            {t('discPlaygroundTitle')}
           </h2>
           <p className="text-xs text-zinc-400 mt-1">
-            在本机真实拉起多 Worker Python 服务进程树，调用{' '}
-            <code className="text-zinc-200">python3 -m pyxray record</code> 进行 5 秒无侵入采样，自动生成并打开新的单文件回放报告。
+            {t('discPlaygroundSub')}
           </p>
         </div>
 
@@ -51,10 +52,10 @@ export function ServiceDiscoveryView({
           <div className="surface-subtle rounded-lg p-5 flex flex-col justify-between gap-4">
             <div>
               <h3 className="text-sm font-semibold text-zinc-100">
-                靶场 1：多 Worker FastAPI / ASGI 事件循环阻塞
+                {t('discTarget1Title')}
               </h3>
               <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
-                启动 <code className="text-zinc-200">examples/target_fastapi.py</code>（1 Master + 2 Worker + AnyIO 线程池），故意在 Worker 1 主事件循环内执行同步阻塞操作，检验主事件循环红灯告警。
+                {t('discTarget1Desc')}
               </p>
             </div>
             <button
@@ -65,18 +66,18 @@ export function ServiceDiscoveryView({
             >
               <Play className="w-3.5 h-3.5" />
               {recordingKind === 'fastapi'
-                ? '正在无侵入采样 FastAPI 靶场 (5s)...'
-                : '启动 FastAPI 靶场并实时采样'}
+                ? t('discTarget1Busy')
+                : t('discTarget1Btn')}
             </button>
           </div>
 
           <div className="surface-subtle rounded-lg p-5 flex flex-col justify-between gap-4">
             <div>
               <h3 className="text-sm font-semibold text-zinc-100">
-                靶场 2：多 Worker Django / WSGI 慢 SQL + 锁竞争 + CPU 热点
+                {t('discTarget2Title')}
               </h3>
               <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
-                启动 <code className="text-zinc-200">examples/target_django_style.py</code>（1 Master + 2 Worker），包含真实 SQLite 慢查询、多线程锁竞争与高 CPU 计算热点。
+                {t('discTarget2Desc')}
               </p>
             </div>
             <button
@@ -87,8 +88,8 @@ export function ServiceDiscoveryView({
             >
               <Play className="w-3.5 h-3.5" />
               {recordingKind === 'django'
-                ? '正在无侵入采样 Django 靶场 (5s)...'
-                : '启动 Django 靶场并实时采样'}
+                ? t('discTarget2Busy')
+                : t('discTarget2Btn')}
             </button>
           </div>
         </div>
@@ -105,10 +106,10 @@ export function ServiceDiscoveryView({
         <div className="px-6 py-4 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-zinc-100">
-              本机 Python 服务自动发现（pyxray list）
+              {t('discHostTitle')}
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5">
-              自动聚合 systemd（MainPID + cgroup）、supervisorctl（单进程及 myapi:* 进程组）与独立 Python 进程树。
+              {t('discHostSub')}
             </p>
           </div>
           <button
@@ -118,25 +119,25 @@ export function ServiceDiscoveryView({
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181B] hover:bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingDiscovery ? 'animate-spin' : ''}`} />
-            重新扫描
+            {t('discRescan')}
           </button>
         </div>
 
         {services.length === 0 ? (
           <div className="py-10 text-center text-xs text-zinc-500">
-            当前容器未检测到常驻 Python 业务服务。你可以直接点击上方「启动靶场并实时采样」进行实测。
+            {t('discEmpty')}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-white/[0.06] text-zinc-500 bg-[#0D0D10]">
-                  <th className="py-2.5 pl-6 pr-3 font-medium">发现来源</th>
-                  <th className="py-2.5 px-3 font-medium">服务名</th>
-                  <th className="py-2.5 px-3 font-medium text-right">主 PID</th>
-                  <th className="py-2.5 px-3 font-medium text-right">子进程数</th>
-                  <th className="py-2.5 px-3 font-medium">框架类型</th>
-                  <th className="py-2.5 pl-3 pr-6 font-medium">启动命令</th>
+                  <th className="py-2.5 pl-6 pr-3 font-medium">{t('colSource')}</th>
+                  <th className="py-2.5 px-3 font-medium">{t('colService')}</th>
+                  <th className="py-2.5 px-3 font-medium text-right">{t('colMainPid')}</th>
+                  <th className="py-2.5 px-3 font-medium text-right">{t('colChildren')}</th>
+                  <th className="py-2.5 px-3 font-medium">{t('colFramework')}</th>
+                  <th className="py-2.5 pl-3 pr-6 font-medium">{t('colCmdline')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.05]">
@@ -161,49 +162,53 @@ export function ServiceDiscoveryView({
         <section className="surface-card rounded-xl p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
             <h2 className="text-sm font-semibold text-zinc-100">
-              宿主采样环境体检与权限诊断（pyxray env-check）
+              {t('envTitle')}
             </h2>
             <span className={`text-xs font-semibold ${envCheck.readyForPyspy ? 'text-emerald-400' : 'text-amber-400'}`}>
-              {envCheck.readyForPyspy ? 'py-spy 完全就绪' : '已启用 /proc 降级保护（缺少 py-spy）'}
+              {envCheck.readyForPyspy ? t('envReady') : t('envFallback')}
             </span>
           </div>
 
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs font-mono text-zinc-400 pb-4 mb-4 border-b border-white/[0.06]">
-            <span>py-spy · <strong className="text-zinc-200">{envCheck.pyspyPath || '未安装'}</strong></span>
-            <span>root · <strong className="text-zinc-200">{envCheck.isRoot ? '是' : '否'}</strong></span>
-            <span>CAP_SYS_PTRACE · <strong className="text-zinc-200">{envCheck.hasCapSysPtrace ? '已具备' : '缺失'}</strong></span>
-            <span>psutil · <strong className="text-zinc-200">{envCheck.hasPsutil ? '已安装' : '/proc 兜底'}</strong></span>
+            <span>py-spy · <strong className="text-zinc-200">{envCheck.pyspyPath || t('envMissing')}</strong></span>
+            <span>root · <strong className="text-zinc-200">{envCheck.isRoot ? t('envYes') : t('envNo')}</strong></span>
+            <span>CAP_SYS_PTRACE · <strong className="text-zinc-200">{envCheck.hasCapSysPtrace ? t('envCapOk') : t('envCapMissing')}</strong></span>
+            <span>psutil · <strong className="text-zinc-200">{envCheck.hasPsutil ? t('envPsutilOk') : t('envPsutilFallback')}</strong></span>
           </div>
 
           {envCheck.issues.length > 0 && (
             <div className="space-y-3">
-              {envCheck.issues.map((issue) => (
-                <div key={issue.code} className="surface-subtle rounded-lg p-4">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <h3 className="text-xs font-semibold text-zinc-100">{issue.title}</h3>
-                    <span className={`text-xs font-medium ${issue.severity === 'error' ? 'text-amber-400' : 'text-zinc-500'}`}>
-                      {issue.severity === 'error' ? '生产建议安装' : '可选增强'}
-                    </span>
+              {envCheck.issues.map((issue) => {
+                const issueTitle = pick(issue, 'title', issue.title);
+                const issueExplanation = pick(issue, 'explanation', issue.explanation);
+                return (
+                  <div key={issue.code} className="surface-subtle rounded-lg p-4">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <h3 className="text-xs font-semibold text-zinc-100">{issueTitle}</h3>
+                      <span className={`text-xs font-medium ${issue.severity === 'error' ? 'text-amber-400' : 'text-zinc-500'}`}>
+                        {issue.severity === 'error' ? t('envRecommended') : t('envOptional')}
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-400 mb-2.5">{issueExplanation}</p>
+                    <div className="flex items-center justify-between gap-3 rounded-md bg-[#09090B] border border-white/[0.07] px-3 py-2">
+                      <code className="text-xs text-zinc-200 overflow-x-auto">{issue.fixCommand}</code>
+                      <button
+                        type="button"
+                        onClick={() => copyCommand(issue.fixCommand)}
+                        aria-label={t('copyFixAria', { title: issueTitle })}
+                        className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {copiedCmd === issue.fixCommand ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        {copiedCmd === issue.fixCommand ? t('btnCopied') : t('btnCopy')}
+                      </button>
+                    </div>
                   </div>
-                  <p className="text-xs text-zinc-400 mb-2.5">{issue.explanation}</p>
-                  <div className="flex items-center justify-between gap-3 rounded-md bg-[#09090B] border border-white/[0.07] px-3 py-2">
-                    <code className="text-xs text-zinc-200 overflow-x-auto">{issue.fixCommand}</code>
-                    <button
-                      type="button"
-                      onClick={() => copyCommand(issue.fixCommand)}
-                      aria-label={`复制修复命令：${issue.title}`}
-                      className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      {copiedCmd === issue.fixCommand ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      {copiedCmd === issue.fixCommand ? '已复制' : '复制'}
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, Repeat, SkipBack, SkipForward } from 'lucide-react';
 import type { PyXrayReportPayload } from '../types/pyxray';
+import { useI18n } from '../utils/I18nContext';
 import {
-  THREAD_STATE_LABELS,
   decodeFrame,
   formatSec,
   getSwimlaneCellColor,
+  getThreadStateLabel,
 } from '../utils/replayEngine';
 
 interface SwimlaneCanvasProps {
@@ -67,6 +68,7 @@ export function SwimlaneCanvas({
   onSpeedChange,
   onToggleLoop,
 }: SwimlaneCanvasProps) {
+  const { lang, t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
@@ -128,7 +130,7 @@ export function SwimlaneCanvas({
 
       ctx.fillStyle = '#71717A';
       ctx.font = '500 11px "DM Sans", sans-serif';
-      ctx.fillText('进程 / 线程泳道', 16, 21);
+      ctx.fillText(t('swimlaneAxisTitle'), 16, 21);
 
       const tickCount = 6;
       for (let tk = 0; tk <= tickCount; tk++) {
@@ -243,7 +245,7 @@ export function SwimlaneCanvas({
     draw();
     window.addEventListener('resize', draw);
     return () => window.removeEventListener('resize', draw);
-  }, [payload, snapshots, threads, currentIndex, selectedThreadKey, maxMs, currentMs]);
+  }, [payload, snapshots, threads, currentIndex, selectedThreadKey, maxMs, currentMs, lang, t]);
 
   useEffect(() => {
     const onMouseUp = () => {
@@ -306,9 +308,9 @@ export function SwimlaneCanvas({
       y: Math.min(window.innerHeight - 110, e.clientY + 14),
       timeLabel: `T+${formatSec(snapshots[idx].t)}`,
       threadLabel: `#${th.pid} · ${th.name}`,
-      stateLabel: THREAD_STATE_LABELS[entry[0]] ?? '未知',
+      stateLabel: getThreadStateLabel(entry[0], lang),
       stateColor: getSwimlaneCellColor(entry[0], entry[2]),
-      frameLabel: topFrame ? `${topFrame.func}()  ${topFrame.file}:${topFrame.line}` : '空闲等待',
+      frameLabel: topFrame ? `${topFrame.func}()  ${topFrame.file}:${topFrame.line}` : t('idleWait'),
     });
   };
 
@@ -321,33 +323,33 @@ export function SwimlaneCanvas({
       <div className="px-5 py-3.5 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-2.5">
           <h2 className="text-sm font-semibold text-zinc-100">
-            多线程活动时间轴
+            {t('swimlaneTitle')}
           </h2>
           <span className="text-xs text-zinc-500">
-            点击或拖动任意瞬间回放，点击线程行聚焦堆栈
+            {t('swimlaneSub')}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-400">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-[3px] bg-emerald-500 inline-block" aria-hidden="true" />
-            业务代码
+            {t('legendBiz')}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-[3px] bg-blue-400 inline-block" aria-hidden="true" />
-            框架处理
+            {t('legendFw')}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-[3px] bg-amber-500 inline-block" aria-hidden="true" />
-            DB/网络 IO
+            {t('legendIo')}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-[3px] bg-rose-500 inline-block" aria-hidden="true" />
-            锁/事件循环阻塞
+            {t('legendBlock')}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-[3px] bg-zinc-700 inline-block" aria-hidden="true" />
-            空闲
+            {t('legendIdle')}
           </span>
         </div>
       </div>
@@ -392,18 +394,18 @@ export function SwimlaneCanvas({
           <button
             type="button"
             onClick={onTogglePlay}
-            aria-label={playing ? '暂停回放' : '播放回放'}
+            aria-label={t('ariaPlay')}
             className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            {playing ? '暂停' : '播放'}
+            {playing ? t('btnPause') : t('btnPlay')}
           </button>
 
           <button
             type="button"
             onClick={onStepPrev}
-            aria-label="单步后退"
-            title="上一帧 (←)"
+            aria-label={t('ariaPrev')}
+            title={t('prevFrameTitle')}
             className="inline-flex items-center justify-center rounded-lg border border-white/[0.08] bg-[#18181B] hover:bg-zinc-800 text-zinc-200 px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <SkipBack className="w-3.5 h-3.5" />
@@ -412,8 +414,8 @@ export function SwimlaneCanvas({
           <button
             type="button"
             onClick={onStepNext}
-            aria-label="单步前进"
-            title="下一帧 (→)"
+            aria-label={t('ariaNext')}
+            title={t('nextFrameTitle')}
             className="inline-flex items-center justify-center rounded-lg border border-white/[0.08] bg-[#18181B] hover:bg-zinc-800 text-zinc-200 px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <SkipForward className="w-3.5 h-3.5" />
@@ -428,7 +430,7 @@ export function SwimlaneCanvas({
             max={Math.max(0, snapshots.length - 1)}
             value={currentIndex}
             onChange={(e) => onIndexChange(Number(e.target.value))}
-            aria-label="时间轴进度条"
+            aria-label={t('ariaScrubber')}
             className="pyxray-scrubber w-full"
             style={{
               background: `linear-gradient(to right, #e4e4e7 0%, #e4e4e7 ${progressPct}%, #27272a ${progressPct}%, #27272a 100%)`,
@@ -448,7 +450,7 @@ export function SwimlaneCanvas({
         <div
           className="inline-flex items-center rounded-lg border border-white/[0.08] bg-[#09090B] p-0.5 shrink-0"
           role="group"
-          aria-label="倍速切换"
+          aria-label={t('ariaSpeedGroup')}
         >
           {SPEEDS.map((s) => (
             <button
@@ -477,7 +479,7 @@ export function SwimlaneCanvas({
           }`}
         >
           <Repeat className="w-3.5 h-3.5" />
-          循环：{loop ? '开' : '关'}
+          {loop ? t('loopOn') : t('loopOff')}
         </button>
       </div>
     </section>

@@ -9,7 +9,7 @@
 **Zero-intrusion, production-safe Python live runtime diagnostics, true memory forensics, and interactive timeline replay**
 
 <p>
-  <b>English</b> &nbsp;|&nbsp; <a href="./README.zh-CN.md">简体中文</a>
+  <b>English</b> &nbsp;|&nbsp; <a href="./README.zh-CN.md">Chinese (Simplified)</a>
 </p>
 
 [![License](https://img.shields.io/badge/License-Apache--2.0-22c55e.svg?style=flat-square)](./LICENSE)
@@ -99,23 +99,23 @@ Both the exported standalone HTML report and the local Web Diagnostics Studio sh
 On multi-worker production hosts, figuring out which PID is the Gunicorn/Uvicorn Master versus Workers wastes critical triage time. Run discovery first:
 
 ```bash
-pyxray env-check
-pyxray list
+pyxray env-check --lang en
+pyxray list --lang en
 ```
 
-Sample output from `pyxray env-check`:
+Sample output from `pyxray env-check --lang en`:
 
 ```text
-=== pyxray 采样环境体检 ===
-• py-spy 路径      : 未安装 (将支持 /proc 降级观测)
-• 权限/能力        : root | CAP_SYS_PTRACE=已具备
+=== pyxray Sampling Environment Preflight ===
+• py-spy binary    : Not installed (using /proc fallback)
+• Privileges       : root | CAP_SYS_PTRACE=Available
 • ptrace_scope     : 1
-• psutil / rich    : psutil=/proc兜底 | rich=纯文本兜底
+• psutil / rich    : psutil=/proc fallback | rich=plain text
 
-诊断提示与一键修复命令：
-  1. [需处理] 未检测到外部无阻塞采样器 py-spy
-     原因: pyxray 依赖 py-spy (--nonblocking --idle --subprocesses) 从目标进程内存安全读取 Python 调用栈，不会暂停或侵入线上业务。
-     修复: pip install py-spy && py-spy --version
+Diagnostics & One-Line Remediation:
+  1. [ACTION] External non-blocking sampler `py-spy` not found
+     Why: pyxray relies on `py-spy --nonblocking --idle --subprocesses` to read Python call stacks safely from target process memory without pausing live traffic. `py-spy` is missing from PATH; pyxray automatically falls back to non-intrusive Linux `/proc` kernel-state observation.
+     Fix: pip install py-spy && py-spy --version
 ```
 
 `pyxray list` automatically scans `systemd` units, `supervisor` programs/groups, and standalone Python processes, rebuilding process trees and detecting frameworks (`FastAPI`, `Django`, `Celery`, `Python`) with Master PID and Worker counts.
@@ -201,7 +201,7 @@ python3 -m pyxray.demo_presets   # Generate 60s FastAPI & Django demo reports
 npm run dev                      # Open Replay Studio at http://localhost:3000
 ```
 
-> Open the **"服务发现与采样" (Discovery & Sampling)** tab in the Web Studio to spawn the included `examples/target_fastapi.py` or `examples/target_django_style.py` playgrounds and record live profiles end-to-end.
+> Open the **Discovery & Sampling** tab in the Web Studio to spawn the included `examples/target_fastapi.py` or `examples/target_django_style.py` playgrounds and record live profiles end-to-end (use the top-right **EN / ZH** language toggle at any time in both the Web Studio and exported HTML reports).
 
 ---
 

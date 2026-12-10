@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from pyxray.analyzer.memory_rules import analyze_memory_profile
 from pyxray.analyzer.rules import analyze_snapshots
+from pyxray.i18n import catalog_json_for_html
 from pyxray.models import Snapshot, build_compact_payload
 from pyxray.report.template import HTML_REPORT_TEMPLATE
 
@@ -71,11 +72,12 @@ def serialize_report_json(
 
 
 def render_html_from_payload(payload: Dict[str, Any]) -> str:
-    """Inject a compact report payload into the zero-CDN standalone HTML template."""
+    """Inject a compact report payload & shared i18n catalog into the zero-CDN standalone HTML template."""
     title = html.escape(str(payload.get("meta", {}).get("serviceName", "Python Service")))
     safe_json = _safe_json_for_script(payload)
     return (
         HTML_REPORT_TEMPLATE.replace("__TITLE__", title)
+        .replace("__I18N_JSON__", catalog_json_for_html())
         .replace("__PAYLOAD_JSON__", safe_json)
     )
 

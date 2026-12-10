@@ -150,19 +150,24 @@ test('getSwimlaneCellColor maps blocking states to rose and business to emerald'
   assert.equal(getSwimlaneCellColor(3, 6), '#232329');
 });
 
-test('buildTopologyModel narrates live thread activity and vertical call chains', () => {
-  const topo = buildTopologyModel(samplePayload, 1);
-  assert.equal(topo.processes.length, 1);
-  const proc = topo.processes[0];
-  assert.equal(proc.severity, 'critical');
-  assert.equal(proc.threads.length, 2);
-  const main = proc.threads[0];
-  assert.match(main.whatDoing, /事件循环阻塞/);
-  assert.equal(main.isLooping, true);
-  assert.equal(main.chain.length, 2);
-  assert.equal(main.chain[0].frame.func, 'sync_block_erp_lookup');
-  assert.equal(main.chain[1].frame.func, 'send');
+test('buildTopologyModel narrates live thread activity and vertical call chains in EN and ZH', () => {
+  const topoEn = buildTopologyModel(samplePayload, 1);
+  assert.equal(topoEn.processes.length, 1);
+  const procEn = topoEn.processes[0];
+  assert.equal(procEn.severity, 'critical');
+  assert.equal(procEn.threads.length, 2);
+  const mainEn = procEn.threads[0];
+  assert.match(mainEn.whatDoing, /Event loop blocked/i);
+  assert.equal(mainEn.isLooping, true);
+  assert.equal(mainEn.chain.length, 2);
+  assert.equal(mainEn.chain[0].frame.func, 'sync_block_erp_lookup');
+  assert.equal(mainEn.chain[1].frame.func, 'send');
 
-  const idleDesc = describeThreadActivity(3, [decodeFrame(samplePayload, 2)]);
-  assert.match(idleDesc, /空闲/);
+  const idleEn = describeThreadActivity(3, [decodeFrame(samplePayload, 2)], 'en');
+  assert.match(idleEn, /idle/i);
+
+  const topoZh = buildTopologyModel(samplePayload, 1, 'zh');
+  assert.match(topoZh.processes[0].threads[0].whatDoing, /事件循环阻塞/);
+  const idleZh = describeThreadActivity(3, [decodeFrame(samplePayload, 2)], 'zh');
+  assert.match(idleZh, /空闲/);
 });

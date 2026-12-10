@@ -33,3 +33,6 @@ pyxray = "pyxray.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["pyxray*"]
+
+[tool.setuptools.package-data]
+pyxray = ["i18n/*.json"]

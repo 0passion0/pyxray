@@ -62,6 +62,8 @@ export interface CompactSnapshot {
   th: Record<string, CompactThreadEntry>;
 }
 
+export type BilingualFields = Partial<Record<'en' | 'zh', Record<string, string>>>;
+
 export interface DiagnosticFinding {
   id: string;
   severity: 'critical' | 'warning' | 'info';
@@ -73,6 +75,7 @@ export interface DiagnosticFinding {
   affectedThread: string | null;
   ratioPct: number;
   sampleFrame: string;
+  i18n?: BilingualFields;
 }
 
 export interface HotspotItem {
@@ -93,6 +96,7 @@ export interface DiagnosticSummary {
   plainSummary: string;
   findings: DiagnosticFinding[];
   hotspots: HotspotItem[];
+  i18n?: BilingualFields;
 }
 
 export interface MemorySummary {
@@ -113,6 +117,7 @@ export interface MemorySummary {
   verdictHeadline: string;
   verdictDetail: string;
   dataSource: string;
+  i18n?: BilingualFields;
 }
 
 export interface ProcessMemoryRow {
@@ -138,6 +143,7 @@ export interface ProcessMemoryRow {
   numThreads: number;
   patternCode: string;
   patternLabel: string;
+  i18n?: BilingualFields;
 }
 
 export interface MemoryCategoryItem {
@@ -147,6 +153,7 @@ export interface MemoryCategoryItem {
   patternCode: string;
   color: string;
   description: string;
+  i18n?: BilingualFields;
 }
 
 export interface MemoryConsumerItem {
@@ -161,6 +168,7 @@ export interface MemoryConsumerItem {
   patternLabel: string;
   evidence: string;
   suggestion: string;
+  i18n?: BilingualFields;
 }
 
 export interface MemoryTimelinePoint {
@@ -225,6 +233,7 @@ export interface EnvIssueItem {
   title: string;
   explanation: string;
   fixCommand: string;
+  i18n?: BilingualFields;
 }
 
 export interface EnvCheckResult {

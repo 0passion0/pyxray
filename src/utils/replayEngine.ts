@@ -6,15 +6,20 @@ import type {
   PyXrayReportPayload,
   ThreadNode,
 } from '../types/pyxray';
+import { type Lang, t, tStateLabel, tSubTag } from './i18n';
 
 export const THREAD_STATE_LABELS: Record<number, string> = {
-  0: 'CPU运行中',
-  1: 'IO等待',
-  2: '锁等待',
-  3: '空闲Idle',
-  4: '疑似卡死',
-  5: '事件循环阻塞',
+  0: 'CPU Running',
+  1: 'IO Wait',
+  2: 'Lock Wait',
+  3: 'Idle',
+  4: 'Suspected Stuck',
+  5: 'Event Loop Blocked',
 };
+
+export function getThreadStateLabel(stateCode: number, lang: Lang = 'en'): string {
+  return tStateLabel(lang, stateCode);
+}
 
 export const CATEGORY_COLORS: Record<number, string> = {
   0: '#10B981', // Business code (Emerald)
@@ -98,7 +103,8 @@ export interface FilteredProcessView {
 export function filterProcessTree(
   payload: PyXrayReportPayload,
   snapshotIndex: number,
-  options: TreeFilterOptions
+  options: TreeFilterOptions,
+  lang: Lang = 'en'
 ): FilteredProcessView[] {
   const snap = payload.snapshots[snapshotIndex];
   if (!snap) return [];
@@ -108,7 +114,7 @@ export function filterProcessTree(
   const result: FilteredProcessView[] = [];
   for (const proc of payload.processes) {
     const metrics = snap.p[String(proc.pid)] ?? [0, 0, 0, 0, 0, 'S'];
-    const procThreads = payload.threads.filter((t) => t.pid === proc.pid);
+    const procThreads = payload.threads.filter((th) => th.pid === proc.pid);
     const matchedThreads: FilteredThreadView[] = [];
 
     for (const th of procThreads) {
@@ -127,7 +133,8 @@ export function filterProcessTree(
             (f) =>
               f.file.toLowerCase().includes(q) ||
               f.func.toLowerCase().includes(q) ||
-              f.subTag.toLowerCase().includes(q)
+              f.subTag.toLowerCase().includes(q) ||
+              tSubTag(lang, f.subTag).toLowerCase().includes(q)
           );
         if (!hit) continue;
       }
@@ -139,7 +146,7 @@ export function filterProcessTree(
       matchedThreads.push({
         thread: th,
         stateCode,
-        stateLabel: THREAD_STATE_LABELS[stateCode] ?? '未知',
+        stateLabel: getThreadStateLabel(stateCode, lang),
         dominantCategory,
         frames: displayFrames,
         changedFrameIds: getChangedFrameIds(prevSnap, snap, th.key),
@@ -174,10 +181,11 @@ interface InternalFlameNode {
 
 export function buildFlamegraphCells(
   payload: PyXrayReportPayload,
-  rootFilter = ''
+  rootFilter = '',
+  lang: Lang = 'en'
 ): { cells: FlameCell[]; maxDepth: number; totalSamples: number } {
   const root: InternalFlameNode = {
-    name: `All Active Stacks (${payload.meta.durationSec}s)`,
+    name: t(lang, 'rootCellTitle', { sec: payload.meta.durationSec }),
     func: '',
     file: '',
     line: 0,

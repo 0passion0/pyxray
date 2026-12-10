@@ -24,9 +24,9 @@ def _best_business_frame(frames: List[StackFrame]) -> Optional[StackFrame]:
     return frames[0] if frames else None
 
 
-def _frame_label(f: Optional[StackFrame]) -> str:
+def _frame_label(f: Optional[StackFrame], lang: str = "en") -> str:
     if f is None:
-        return "未知位置"
+        return "未知位置" if lang == "zh" else "Unknown location"
     short_file = "/".join(f.filename.split("/")[-3:])
     return f"{short_file}:{f.line} in {f.function}"
 
@@ -41,12 +41,21 @@ def analyze_snapshots(
     server_type: str,
     stuck_threshold_sec: float = 5.0,
 ) -> DiagnosticReport:
-    """Analyze a window of snapshots and produce Chinese diagnostic conclusions & hotspot rankings."""
+    """Analyze a window of snapshots and produce bilingual (EN default + ZH) diagnostic conclusions & hotspot rankings."""
     if not snapshots:
+        empty_en = {
+            "summaryHeadline": "No snapshot data captured",
+            "plainSummary": "No process stack snapshots were recorded yet. Verify the target service is running.",
+        }
+        empty_zh = {
+            "summaryHeadline": "暂无采样数据",
+            "plainSummary": "尚未采集到进程堆栈快照，请确认目标服务正在运行。",
+        }
         return DiagnosticReport(
             health_level="healthy",
-            summary_headline="暂无采样数据",
-            plain_summary="尚未采集到进程堆栈快照，请确认目标服务正在运行。",
+            summary_headline=empty_en["summaryHeadline"],
+            plain_summary=empty_en["plainSummary"],
+            i18n={"en": empty_en, "zh": empty_zh},
         )
 
     total_snaps = len(snapshots)
@@ -152,25 +161,43 @@ def analyze_snapshots(
         if ratio >= 8.0 or cnt >= 3:
             pid = thread_pid[key]
             frame = thread_sample_frame[key].get("loop_block")
+            loc_en = _frame_label(frame, "en")
+            loc_zh = _frame_label(frame, "zh")
+            en_item = {
+                "title": "FastAPI Event Loop Blocked by Synchronous Call",
+                "detail": (
+                    f"{thread_name[key]} on Worker #{pid} spent {ratio:.1f}% of samples executing "
+                    f"a synchronous blocking call inside the ASGI event loop ({loc_en}), stalling all concurrent async requests."
+                ),
+                "suggestion": (
+                    "Replace sync HTTP/DB clients with async drivers (httpx.AsyncClient / asyncpg), "
+                    "or declare the endpoint as plain def / offload via asyncio.to_thread() to the AnyIO pool."
+                ),
+            }
+            zh_item = {
+                "title": "FastAPI 主事件循环被同步操作阻塞",
+                "detail": (
+                    f"Worker #{pid} 的 {thread_name[key]} 在采样期间有 {ratio:.1f}% 的时间"
+                    f"在 ASGI 事件循环中直接执行同步阻塞调用（{loc_zh}），导致同进程内所有并发异步请求被整体卡住。"
+                ),
+                "suggestion": (
+                    "将同步 HTTP/DB 客户端替换为 httpx.AsyncClient / asyncpg 等异步驱动，"
+                    "或把该路由改为普通 def / 使用 asyncio.to_thread() 卸载到 AnyIO 线程池。"
+                ),
+            }
             findings.append(
                 DiagnosticFinding(
                     id=f"fastapi-event-loop-block-{pid}",
                     severity="critical",
                     category="event_loop_blocking",
-                    title="FastAPI 主事件循环被同步操作阻塞",
-                    detail=(
-                        f"Worker #{pid} 的 {thread_name[key]} 在采样期间有 {ratio:.1f}% 的时间"
-                        f"在 ASGI 事件循环中直接执行同步阻塞调用（{_frame_label(frame)}），"
-                        "导致同进程内所有并发异步请求被整体卡住。"
-                    ),
-                    suggestion=(
-                        "将同步 HTTP/DB 客户端替换为 httpx.AsyncClient / asyncpg 等异步驱动，"
-                        "或把该路由改为普通 def / 使用 asyncio.to_thread() 卸载到 AnyIO 线程池。"
-                    ),
+                    title=en_item["title"],
+                    detail=en_item["detail"],
+                    suggestion=en_item["suggestion"],
                     affected_pid=pid,
                     affected_thread=key,
                     ratio_pct=ratio,
-                    sample_frame=_frame_label(frame),
+                    sample_frame=loc_en,
+                    i18n={"en": en_item, "zh": zh_item},
                 )
             )
 
@@ -184,21 +211,37 @@ def analyze_snapshots(
         if max_ms >= int(stuck_threshold_sec * 1000):
             sec = max_ms / 1000.0
             ratio = min(100.0, (sec / duration_sec) * 100.0)
+            loc_en = _frame_label(frame, "en")
+            loc_zh = _frame_label(frame, "zh")
+            en_item = {
+                "title": f"Suspected Stuck / Long-Blocked Thread ({sec:.1f}s unchanged)",
+                "detail": (
+                    f"Thread {thread_name[key]} in PID #{pid} remained on the exact same call stack "
+                    f"({loc_en}) for {sec:.1f}s without entering an idle wait loop, indicating a stall or deadlock."
+                ),
+                "suggestion": "Audit downstream timeouts, database row locks/long transactions, or loop exit conditions.",
+            }
+            zh_item = {
+                "title": f"检测到疑似卡死/长阻塞线程（连续 {sec:.1f}s 未推进）",
+                "detail": (
+                    f"进程 #{pid} 的线程 {thread_name[key]} 连续 {sec:.1f} 秒停留在同一调用栈"
+                    f"（{loc_zh}）且未进入正常空闲循环，存在长阻塞或死锁风险。"
+                ),
+                "suggestion": "检查外部依赖超时设置（timeout）、数据库行锁/长事务或死循环退出条件。",
+            }
             findings.append(
                 DiagnosticFinding(
                     id=f"stuck-thread-{key.replace(':', '-')}",
                     severity="critical" if sec >= stuck_threshold_sec * 1.5 else "warning",
                     category="suspected_stuck",
-                    title=f"检测到疑似卡死/长阻塞线程（连续 {sec:.1f}s 未推进）",
-                    detail=(
-                        f"进程 #{pid} 的线程 {thread_name[key]} 连续 {sec:.1f} 秒停留在同一调用栈"
-                        f"（{_frame_label(frame)}）且未进入正常空闲循环，存在长阻塞或死锁风险。"
-                    ),
-                    suggestion="检查外部依赖超时设置（timeout）、数据库行锁/长事务或死循环退出条件。",
+                    title=en_item["title"],
+                    detail=en_item["detail"],
+                    suggestion=en_item["suggestion"],
                     affected_pid=pid,
                     affected_thread=key,
                     ratio_pct=ratio,
-                    sample_frame=_frame_label(frame),
+                    sample_frame=loc_en,
+                    i18n={"en": en_item, "zh": zh_item},
                 )
             )
 
@@ -210,29 +253,43 @@ def analyze_snapshots(
             pid = thread_pid[key]
             frame = thread_sample_frame[key].get("db")
             is_django = "django" in framework.lower()
-            title = (
-                "Django ORM / 数据库查询耗时过高"
-                if is_django
-                else "数据库 SQL 查询占比较高"
-            )
+            loc_en = _frame_label(frame, "en")
+            loc_zh = _frame_label(frame, "zh")
+            en_item = {
+                "title": "High Django ORM / SQL Query Latency" if is_django else "High Database SQL Wait Ratio",
+                "detail": (
+                    f"Worker #{pid} ({thread_name[key]}) spent {ratio:.1f}% of the last {duration_sec:.0f}s "
+                    f"waiting inside database queries ({loc_en})."
+                ),
+                "suggestion": (
+                    "Inspect slow SQL queries and missing indexes; use select_related/prefetch_related in Django views "
+                    "to eliminate N+1 queries and verify connection pool limits."
+                ),
+            }
+            zh_item = {
+                "title": "Django ORM / 数据库查询耗时过高" if is_django else "数据库 SQL 查询占比较高",
+                "detail": (
+                    f"Worker #{pid}（{thread_name[key]}）在过去 {duration_sec:.0f} 秒内有 "
+                    f"{ratio:.1f}% 的时间卡在数据库查询（{loc_zh}）。"
+                ),
+                "suggestion": (
+                    "排查慢 SQL 与缺失索引，Django 视图中使用 select_related/prefetch_related "
+                    "消除 N+1 查询并检查连接池上限。"
+                ),
+            }
             findings.append(
                 DiagnosticFinding(
                     id=f"slow-db-{key.replace(':', '-')}",
                     severity="critical" if ratio >= 45.0 else "warning",
                     category="slow_db_io",
-                    title=title,
-                    detail=(
-                        f"Worker #{pid}（{thread_name[key]}）在过去 {duration_sec:.0f} 秒内有 "
-                        f"{ratio:.1f}% 的时间卡在数据库查询（{_frame_label(frame)}）。"
-                    ),
-                    suggestion=(
-                        "排查慢 SQL 与缺失索引，Django 视图中使用 select_related/prefetch_related "
-                        "消除 N+1 查询并检查连接池上限。"
-                    ),
+                    title=en_item["title"],
+                    detail=en_item["detail"],
+                    suggestion=en_item["suggestion"],
                     affected_pid=pid,
                     affected_thread=key,
                     ratio_pct=ratio,
-                    sample_frame=_frame_label(frame),
+                    sample_frame=loc_en,
+                    i18n={"en": en_item, "zh": zh_item},
                 )
             )
 
@@ -243,21 +300,37 @@ def analyze_snapshots(
         if ratio >= 15.0:
             pid = thread_pid[key]
             frame = thread_sample_frame[key].get("lock")
+            loc_en = _frame_label(frame, "en")
+            loc_zh = _frame_label(frame, "zh")
+            en_item = {
+                "title": "Heavy Thread Lock Contention (Lock/Condition Wait)",
+                "detail": (
+                    f"Thread {thread_name[key]} in PID #{pid} spent {ratio:.1f}% of samples waiting to acquire locks "
+                    f"({loc_en}), severely throttling concurrency."
+                ),
+                "suggestion": "Shrink lock scope, avoid running I/O or heavy compute while holding locks, or switch to striped/lock-free structures.",
+            }
+            zh_item = {
+                "title": "多线程锁竞争激烈（Lock/Condition 等待）",
+                "detail": (
+                    f"进程 #{pid} 的线程 {thread_name[key]} 有 {ratio:.1f}% 的采样时间在等待锁释放"
+                    f"（{loc_zh}），严重限制并发吞吐。"
+                ),
+                "suggestion": "缩小锁粒度、避免在持锁期间执行 I/O 或重计算，必要时改用无锁结构或分段锁。",
+            }
             findings.append(
                 DiagnosticFinding(
                     id=f"lock-contention-{key.replace(':', '-')}",
                     severity="critical" if ratio >= 40.0 else "warning",
                     category="lock_contention",
-                    title="多线程锁竞争激烈（Lock/Condition 等待）",
-                    detail=(
-                        f"进程 #{pid} 的线程 {thread_name[key]} 有 {ratio:.1f}% 的采样时间在等待锁释放"
-                        f"（{_frame_label(frame)}），严重限制并发吞吐。"
-                    ),
-                    suggestion="缩小锁粒度、避免在持锁期间执行 I/O 或重计算，必要时改用无锁结构或分段锁。",
+                    title=en_item["title"],
+                    detail=en_item["detail"],
+                    suggestion=en_item["suggestion"],
                     affected_pid=pid,
                     affected_thread=key,
                     ratio_pct=ratio,
-                    sample_frame=_frame_label(frame),
+                    sample_frame=loc_en,
+                    i18n={"en": en_item, "zh": zh_item},
                 )
             )
 
@@ -273,21 +346,37 @@ def analyze_snapshots(
         if ratio >= 20.0:
             pid = thread_pid[key]
             frame = thread_sample_frame[key].get("net")
+            loc_en = _frame_label(frame, "en")
+            loc_zh = _frame_label(frame, "zh")
+            en_item = {
+                "title": "Slow External Network I/O",
+                "detail": (
+                    f"PID #{pid} ({thread_name[key]}) spent {ratio:.1f}% of samples waiting on external HTTP calls or sync sleeps "
+                    f"({loc_en})."
+                ),
+                "suggestion": "Audit downstream API latency, configure explicit connect/read timeouts, and reuse HTTP connection pools.",
+            }
+            zh_item = {
+                "title": "外部网络 I/O 响应缓慢",
+                "detail": (
+                    f"进程 #{pid}（{thread_name[key]}）有 {ratio:.1f}% 的时间等待外部网络或同步休眠"
+                    f"（{loc_zh}）。"
+                ),
+                "suggestion": "检查下游接口耗时、配置合理连接/读取超时，并复用 HTTP 连接池。",
+            }
             findings.append(
                 DiagnosticFinding(
                     id=f"slow-net-io-{key.replace(':', '-')}",
                     severity="warning",
                     category="slow_net_io",
-                    title="外部网络 I/O 响应缓慢",
-                    detail=(
-                        f"进程 #{pid}（{thread_name[key]}）有 {ratio:.1f}% 的时间等待外部网络或同步休眠"
-                        f"（{_frame_label(frame)}）。"
-                    ),
-                    suggestion="检查下游接口耗时、配置合理连接/读取超时，并复用 HTTP 连接池。",
+                    title=en_item["title"],
+                    detail=en_item["detail"],
+                    suggestion=en_item["suggestion"],
                     affected_pid=pid,
                     affected_thread=key,
                     ratio_pct=ratio,
-                    sample_frame=_frame_label(frame),
+                    sample_frame=loc_en,
+                    i18n={"en": en_item, "zh": zh_item},
                 )
             )
 
@@ -308,7 +397,7 @@ def analyze_snapshots(
                 file=fname,
                 func=func,
                 line=line,
-                category=CATEGORY_LABELS.get(cat_int, "其他"),
+                category=CATEGORY_LABELS.get(cat_int, "Other"),
                 sub_tag=sub_tag or CATEGORY_LABELS.get(cat_int, ""),
                 self_samples=self_cnt,
                 total_samples=incl_cnt,
@@ -317,62 +406,116 @@ def analyze_snapshots(
         )
 
     # Rule 6: CPU Hotspot highlight
-    biz_hotspots = [h for h in hotspots if h.category == "业务代码" and h.pct >= 20.0]
+    biz_hotspots = [h for h in hotspots if h.category in ("Business Code", "业务代码") and h.pct >= 20.0]
     if biz_hotspots:
         top_biz = biz_hotspots[0]
         short_file = "/".join(top_biz.file.split("/")[-3:])
+        en_item = {
+            "title": f"Business CPU Hotspot: {top_biz.func}()",
+            "detail": (
+                f"Function {short_file}:{top_biz.line} ({top_biz.func}) appeared in {top_biz.pct:.1f}% of active stacks, "
+                "making it the dominant business CPU path in this window."
+            ),
+            "suggestion": "Inspect inner loops, algorithmic complexity, or repeated serialization/query calls inside this function.",
+        }
+        zh_item = {
+            "title": f"核心业务热点函数：{top_biz.func}()",
+            "detail": (
+                f"函数 {short_file}:{top_biz.line} ({top_biz.func}) 出现在 {top_biz.pct:.1f}% 的活跃调用栈中，"
+                "是当前采样窗口内耗时最集中的业务执行路径。"
+            ),
+            "suggestion": "优先审视该函数内部循环、算法复杂度或高频重复序列化/查询逻辑。",
+        }
         findings.append(
             DiagnosticFinding(
                 id="cpu-business-hotspot",
                 severity="warning" if top_biz.pct >= 35.0 else "info",
                 category="cpu_hotspot",
-                title=f"核心业务热点函数：{top_biz.func}()",
-                detail=(
-                    f"函数 {short_file}:{top_biz.line} ({top_biz.func}) 出现在 {top_biz.pct:.1f}% 的活跃调用栈中，"
-                    "是当前采样窗口内耗时最集中的业务执行路径。"
-                ),
-                suggestion="优先审视该函数内部循环、算法复杂度或高频重复序列化/查询逻辑。",
+                title=en_item["title"],
+                detail=en_item["detail"],
+                suggestion=en_item["suggestion"],
                 ratio_pct=top_biz.pct,
                 sample_frame=f"{short_file}:{top_biz.line} in {top_biz.func}",
+                i18n={"en": en_item, "zh": zh_item},
             )
         )
 
-    # Determine overall health & write plain-Chinese executive summary
+    # Determine overall health & write bilingual executive summaries (EN default + ZH)
     has_critical = any(f.severity == "critical" for f in findings)
     has_warning = any(f.severity == "warning" for f in findings)
 
     if has_critical:
         health_level = "critical"
         top_crit = next(f for f in findings if f.severity == "critical")
-        summary_headline = f"发现严重性能瓶颈：{top_crit.title}"
-        plain_summary = (
-            f"在过去 {duration_sec:.0f} 秒对 {framework}（{server_type}）的无侵入观测中，"
-            f"共发现 {sum(1 for f in findings if f.severity == 'critical')} 项高危阻塞/热点告警。"
-            f"首要问题：{top_crit.detail}"
-        )
+        crit_cnt = sum(1 for f in findings if f.severity == "critical")
+        sum_en = {
+            "summaryHeadline": f"Critical Bottleneck Detected: {top_crit.i18n['en']['title']}",
+            "plainSummary": (
+                f"Across {duration_sec:.0f}s of non-blocking observation on {framework} ({server_type}), "
+                f"pyxray detected {crit_cnt} critical blocking/hotspot alert(s). "
+                f"Primary issue: {top_crit.i18n['en']['detail']}"
+            ),
+        }
+        sum_zh = {
+            "summaryHeadline": f"发现严重性能瓶颈：{top_crit.i18n['zh']['title']}",
+            "plainSummary": (
+                f"在过去 {duration_sec:.0f} 秒对 {framework}（{server_type}）的无侵入观测中，"
+                f"共发现 {crit_cnt} 项高危阻塞/热点告警。"
+                f"首要问题：{top_crit.i18n['zh']['detail']}"
+            ),
+        }
     elif has_warning:
         health_level = "warning"
         top_warn = next(f for f in findings if f.severity == "warning")
-        summary_headline = f"存在需关注的耗时热点：{top_warn.title}"
-        plain_summary = (
-            f"在过去 {duration_sec:.0f} 秒对 {framework}（{server_type}）的观测中，服务可正常响应，"
-            f"但检测到 {len(findings)} 项性能瓶颈提示，建议优先优化 {top_warn.sample_frame or top_warn.title}。"
-        )
+        sum_en = {
+            "summaryHeadline": f"Performance Hotspot Requires Attention: {top_warn.i18n['en']['title']}",
+            "plainSummary": (
+                f"During {duration_sec:.0f}s of monitoring {framework} ({server_type}), the service stayed responsive "
+                f"with {len(findings)} advisory finding(s). Prioritize inspecting {top_warn.sample_frame or top_warn.i18n['en']['title']}."
+            ),
+        }
+        sum_zh = {
+            "summaryHeadline": f"存在需关注的耗时热点：{top_warn.i18n['zh']['title']}",
+            "plainSummary": (
+                f"在过去 {duration_sec:.0f} 秒对 {framework}（{server_type}）的观测中，服务可正常响应，"
+                f"但检测到 {len(findings)} 项性能瓶颈提示，建议优先优化 {top_warn.sample_frame or top_warn.i18n['zh']['title']}。"
+            ),
+        }
     else:
         health_level = "healthy"
-        summary_headline = f"{framework} 运行平稳，未检测到严重阻塞或卡死"
-        plain_summary = (
-            f"过去 {duration_sec:.0f} 秒内进程树与线程池调度正常，未发现事件循环阻塞、死锁或长耗时单点瓶颈。"
-        )
+        sum_en = {
+            "summaryHeadline": f"{framework} running smoothly with no stalls or deadlocks",
+            "plainSummary": (
+                f"Over the past {duration_sec:.0f}s, the process tree and thread pools remained healthy with no event-loop blocking, "
+                "deadlocks, or sustained single-thread bottlenecks."
+            ),
+        }
+        sum_zh = {
+            "summaryHeadline": f"{framework} 运行平稳，未检测到严重阻塞或卡死",
+            "plainSummary": (
+                f"过去 {duration_sec:.0f} 秒内进程树与线程池调度正常，未发现事件循环阻塞、死锁或长耗时单点瓶颈。"
+            ),
+        }
+        en_healthy = {
+            "title": "Healthy Service Runtime",
+            "detail": f"Collected {total_snaps} snapshots; all worker processes and threads remained normally scheduled or idle.",
+            "suggestion": "Continue routine sampling or use `pyxray watch` during peak traffic to monitor transient spikes.",
+        }
+        zh_healthy = {
+            "title": "服务运行状态健康",
+            "detail": f"共采样 {total_snaps} 帧快照，所有 Worker 进程与线程均处于正常调度或空闲待命状态。",
+            "suggestion": "可继续保持常规监控，或在流量高峰期使用 pyxray watch 观察瞬时抖动。",
+        }
         findings.append(
             DiagnosticFinding(
                 id="healthy-baseline",
                 severity="info",
                 category="healthy",
-                title="服务运行状态健康",
-                detail=f"共采样 {total_snaps} 帧快照，所有 Worker 进程与线程均处于正常调度或空闲待命状态。",
-                suggestion="可继续保持常规监控，或在流量高峰期使用 pyxray watch 观察瞬时抖动。",
+                title=en_healthy["title"],
+                detail=en_healthy["detail"],
+                suggestion=en_healthy["suggestion"],
                 ratio_pct=0.0,
+                i18n={"en": en_healthy, "zh": zh_healthy},
             )
         )
 
@@ -382,8 +525,9 @@ def analyze_snapshots(
 
     return DiagnosticReport(
         health_level=health_level,
-        summary_headline=summary_headline,
-        plain_summary=plain_summary,
+        summary_headline=sum_en["summaryHeadline"],
+        plain_summary=sum_en["plainSummary"],
         findings=findings,
         hotspots=hotspots,
+        i18n={"en": sum_en, "zh": sum_zh},
     )

@@ -1,13 +1,13 @@
-"""Self-contained zero-CDN interactive HTML replay report template (Obsidian Carbon edition)."""
+"""Self-contained zero-CDN interactive HTML replay report template (Obsidian Carbon edition, EN/ZH bilingual)."""
 
 from __future__ import annotations
 
 HTML_REPORT_TEMPLATE = r"""<!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>pyxray 诊断回放报告 — __TITLE__</title>
+<title>pyxray Diagnostic Replay Report — __TITLE__</title>
 <style>
   :root {
     --bg: #09090b;
@@ -57,6 +57,13 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
   }
   .nav-tab:hover { color: var(--text); }
   .nav-tab.active { background: #27272a; color: #fafafa; }
+  .top-right { display: flex; align-items: center; gap: 12px; }
+  .lang-btn {
+    border: 1px solid var(--border); background: var(--surface); color: #e4e4e7;
+    padding: 4px 10px; border-radius: 7px; font-size: 12px; font-weight: 600;
+    cursor: pointer; white-space: nowrap; transition: background 140ms, border-color 140ms;
+  }
+  .lang-btn:hover { background: #27272a; border-color: rgba(255, 255, 255, 0.2); }
   .container { max-width: 1440px; margin: 0 auto; padding: 24px 24px 56px; display: flex; flex-direction: column; gap: 20px; }
 
   .card {
@@ -233,11 +240,14 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
   <div class="topbar-inner">
     <div class="brand">pyxray</div>
     <div class="nav-tabs" role="tablist">
-      <button id="tabReplay" class="nav-tab active" role="tab" aria-selected="true">时间轴模拟回放</button>
-      <button id="tabMemory" class="nav-tab" role="tab" aria-selected="false">真实内存与占用诊断</button>
-      <button id="tabFlame" class="nav-tab" role="tab" aria-selected="false">60 秒聚合火焰图 / 热点</button>
+      <button id="tabReplay" class="nav-tab active" role="tab" aria-selected="true">Timeline Replay</button>
+      <button id="tabMemory" class="nav-tab" role="tab" aria-selected="false">Real Memory Forensics</button>
+      <button id="tabFlame" class="nav-tab" role="tab" aria-selected="false">60s Flamegraph &amp; Hotspots</button>
     </div>
-    <div class="mono" id="headerClock" style="font-size:12px;color:var(--text-2);white-space:nowrap;">0.0s / 0.0s</div>
+    <div class="top-right">
+      <div class="mono" id="headerClock" style="font-size:12px;color:var(--text-2);white-space:nowrap;">0.0s / 0.0s</div>
+      <button id="btnLang" class="lang-btn" type="button" aria-label="Switch language to Chinese">中文</button>
+    </div>
   </div>
 </header>
 
@@ -248,48 +258,48 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     <div class="card">
       <div class="panel-header">
         <div>
-          <span class="panel-title">多线程活动时间轴</span>
-          <span class="panel-sub">点击或拖动任意瞬间回放，点击线程行聚焦堆栈</span>
+          <span class="panel-title" id="lblSwimlaneTitle">Multi-Thread Activity Timeline</span>
+          <span class="panel-sub" id="lblSwimlaneSub">Click or drag any moment to scrub replay; click a thread row to inspect stack</span>
         </div>
-        <div class="legend">
-          <span class="legend-item"><span class="swatch" style="background:var(--biz)"></span>业务代码</span>
-          <span class="legend-item"><span class="swatch" style="background:var(--fw)"></span>框架处理</span>
-          <span class="legend-item"><span class="swatch" style="background:var(--io)"></span>DB/网络 IO</span>
-          <span class="legend-item"><span class="swatch" style="background:var(--block)"></span>锁/事件循环阻塞</span>
-          <span class="legend-item"><span class="swatch" style="background:#3f3f46"></span>空闲</span>
+        <div class="legend" id="swimlaneLegend">
+          <span class="legend-item"><span class="swatch" style="background:var(--biz)"></span><span id="legBiz">Business Code</span></span>
+          <span class="legend-item"><span class="swatch" style="background:var(--fw)"></span><span id="legFw">Framework</span></span>
+          <span class="legend-item"><span class="swatch" style="background:var(--io)"></span><span id="legIo">DB / Net IO</span></span>
+          <span class="legend-item"><span class="swatch" style="background:var(--block)"></span><span id="legBlock">Lock / Loop Blocked</span></span>
+          <span class="legend-item"><span class="swatch" style="background:#3f3f46"></span><span id="legIdle">Idle</span></span>
         </div>
       </div>
       <div class="swimlane-wrap">
         <canvas id="swimlaneCanvas" height="240"></canvas>
       </div>
       <div class="player-bar">
-        <button id="btnPlay" class="btn btn-primary" aria-label="播放或暂停">播放</button>
-        <button id="btnPrev" class="btn" aria-label="单步后退">上一帧</button>
-        <button id="btnNext" class="btn" aria-label="单步前进">下一帧</button>
-        <input id="scrubber" class="scrubber" type="range" min="0" max="0" value="0" aria-label="时间轴进度条" />
+        <button id="btnPlay" class="btn btn-primary" aria-label="Play or pause replay">Play</button>
+        <button id="btnPrev" class="btn" aria-label="Previous frame">Prev</button>
+        <button id="btnNext" class="btn" aria-label="Next frame">Next</button>
+        <input id="scrubber" class="scrubber" type="range" min="0" max="0" value="0" aria-label="Timeline scrubber" />
         <span id="timeLabel" class="mono" style="font-size:12px;min-width:112px;text-align:right;">0.0s / 0.0s</span>
-        <div class="speed-group">
+        <div class="speed-group" id="speedGroup" aria-label="Playback speed">
           <button class="speed-btn mono" data-speed="0.5">0.5x</button>
           <button class="speed-btn mono active" data-speed="1">1x</button>
           <button class="speed-btn mono" data-speed="2">2x</button>
           <button class="speed-btn mono" data-speed="5">5x</button>
         </div>
-        <button id="btnLoop" class="btn active" aria-pressed="true">循环：开</button>
+        <button id="btnLoop" class="btn active" aria-pressed="true">Loop: On</button>
       </div>
     </div>
 
     <div class="card" id="topologyCard">
       <div class="panel-header">
         <div>
-          <span class="panel-title">并发进程 · 线程 · 调用链实时运行拓扑图</span>
+          <span class="panel-title" id="lblTopoTitle">Concurrent Process · Thread · Call-Stack Live Topology</span>
           <span class="panel-sub mono" id="topoMetaLabel"></span>
         </div>
         <div class="legend">
-          <span class="legend-item"><span class="swatch" style="background:#10b981;border-radius:999px;"></span>CPU/业务</span>
-          <span class="legend-item"><span class="swatch" style="background:#f59e0b;border-radius:999px;"></span>DB/网络 IO</span>
-          <span class="legend-item"><span class="swatch" style="background:#f43f5e;border-radius:999px;"></span>阻塞/锁/卡死</span>
-          <span class="legend-item"><span class="swatch" style="background:#52525b;border-radius:999px;"></span>空闲等待 ↻</span>
-          <label class="checkbox-label" style="margin-left:6px;"><input id="chkTopoIdle" type="checkbox" checked /> 显示空闲线程</label>
+          <span class="legend-item"><span class="swatch" style="background:#10b981;border-radius:999px;"></span><span id="legTopoBiz">CPU / Business</span></span>
+          <span class="legend-item"><span class="swatch" style="background:#f59e0b;border-radius:999px;"></span><span id="legTopoIo">DB / Net IO</span></span>
+          <span class="legend-item"><span class="swatch" style="background:#f43f5e;border-radius:999px;"></span><span id="legTopoBlock">Blocked / Lock / Stuck</span></span>
+          <span class="legend-item"><span class="swatch" style="background:#52525b;border-radius:999px;"></span><span id="legTopoIdle">Idle Wait ↻</span></span>
+          <label class="checkbox-label" style="margin-left:6px;"><input id="chkTopoIdle" type="checkbox" checked /> <span id="lblTopoIdle">Show idle threads</span></label>
         </div>
       </div>
       <div style="overflow-x:auto;background:#0a0a0d;" id="topologyWrap"></div>
@@ -299,14 +309,14 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     <div class="card">
       <div class="panel-header">
         <div>
-          <span class="panel-title">进程 → 线程 → 调用栈实时快照</span>
+          <span class="panel-title" id="lblStackTitle">Process → Thread → Call-Stack Snapshot</span>
           <span class="panel-sub mono" id="snapMetaLabel"></span>
         </div>
       </div>
       <div class="filter-bar">
-        <input id="searchInput" class="search-input" type="search" placeholder="搜索函数名、文件名或框架标签（如 views.py / requests / lock）..." />
-        <label class="checkbox-label"><input id="chkActiveOnly" type="checkbox" /> 仅看活跃线程</label>
-        <label class="checkbox-label"><input id="chkBusinessOnly" type="checkbox" /> 仅看业务代码帧</label>
+        <input id="searchInput" class="search-input" type="search" placeholder="Search function, file path, or tag (e.g. views.py / requests / lock)..." />
+        <label class="checkbox-label"><input id="chkActiveOnly" type="checkbox" /> <span id="lblActiveOnly">Active threads only</span></label>
+        <label class="checkbox-label"><input id="chkBusinessOnly" type="checkbox" /> <span id="lblBizOnly">Business frames only</span></label>
       </div>
       <div id="processTree"></div>
     </div>
@@ -318,27 +328,27 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     <div class="card">
       <div class="panel-header">
         <div>
-          <span class="panel-title">60 秒聚合调用栈火焰图</span>
-          <span class="panel-sub" id="flameSubtitle">点击函数块聚焦缩放</span>
+          <span class="panel-title" id="lblFlameTitle">60s Aggregated Call-Stack Flamegraph</span>
+          <span class="panel-sub" id="flameSubtitle">Click any frame block to focus zoom</span>
         </div>
-        <button id="btnResetFlame" class="btn">重置缩放</button>
+        <button id="btnResetFlame" class="btn">Reset Zoom</button>
       </div>
       <div class="flame-container" id="flameGraph"></div>
     </div>
 
     <div class="card">
       <div class="panel-header">
-        <h3 class="panel-title">Top 耗时热点函数排行</h3>
+        <h3 class="panel-title" id="lblHotspotsTitle">Top Time-Consuming Hotspots (Window Summary)</h3>
       </div>
       <div style="overflow-x:auto;">
         <table>
           <thead>
             <tr>
-              <th>函数与代码位置</th>
-              <th>归属层级</th>
-              <th class="num">自身采样</th>
-              <th class="num">累计采样</th>
-              <th class="num">活跃占比</th>
+              <th id="thFuncLoc">Function &amp; Location</th>
+              <th id="thLayer">Layer</th>
+              <th id="thSelf" class="num">Self Samples</th>
+              <th id="thTotal" class="num">Total Samples</th>
+              <th id="thPct" class="num">Active Share</th>
             </tr>
           </thead>
           <tbody id="hotspotBody"></tbody>
@@ -349,10 +359,12 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
 </main>
 
 <div id="tooltip" class="tooltip"></div>
+<script id="pyxray-i18n" type="application/json">__I18N_JSON__</script>
 <script id="pyxray-data" type="application/json">__PAYLOAD_JSON__</script>
 <script>
 (function() {
   "use strict";
+  var I18N = JSON.parse(document.getElementById("pyxray-i18n").textContent || "{}");
   var DATA = JSON.parse(document.getElementById("pyxray-data").textContent || "{}");
   var STRINGS = DATA.strings || [];
   var FRAMES = DATA.frames || [];
@@ -363,8 +375,60 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
   var DIAG = DATA.diagnostics || { findings: [], hotspots: [] };
   var MEMORY = DATA.memory || null;
   var memoryFilter = "all";
+  var activeTab = "replay";
 
-  var STATE_LABELS = ["CPU运行中", "IO等待", "锁等待", "空闲Idle", "疑似卡死", "事件循环阻塞"];
+  var lang = (function() {
+    try {
+      var saved = localStorage.getItem("pyxray_lang");
+      return saved === "zh" ? "zh" : "en";
+    } catch (e) {
+      return "en";
+    }
+  })();
+
+  function t(key, vars) {
+    var dict = I18N[lang] || I18N.en || {};
+    var str = dict[key];
+    if (str == null) str = (I18N.en && I18N.en[key]) || key;
+    if (vars) {
+      Object.keys(vars).forEach(function(k) {
+        str = str.split("{" + k + "}").join(String(vars[k]));
+      });
+    }
+    return str;
+  }
+
+  function pickText(obj, field) {
+    if (!obj) return "";
+    if (obj.i18n && obj.i18n[lang] && obj.i18n[lang][field] != null) return obj.i18n[lang][field];
+    return obj[field] != null ? obj[field] : "";
+  }
+
+  function tSubTag(raw) {
+    if (!raw) return "";
+    var map = I18N.subTags || {};
+    return (map[raw] && map[raw][lang]) ? map[raw][lang] : raw;
+  }
+
+  function tState(st) {
+    var map = I18N.threadStates || {};
+    var entry = map[String(st)];
+    return entry ? (entry[lang] || entry.en) : t("unknownState");
+  }
+
+  function tLoop(st) {
+    var map = I18N.loopLabels || {};
+    var key = (st === 5 || st === 4 || st === 2 || st === 3) ? String(st) : "active";
+    var entry = map[key];
+    return entry ? (entry[lang] || entry.en) : "";
+  }
+
+  function tMemPattern(code, fallback) {
+    var map = I18N.memoryPatterns || {};
+    var entry = map[code];
+    return entry ? (entry[lang] || entry.en) : (fallback || "");
+  }
+
   var CAT_COLORS = { 0: "#10b981", 1: "#60a5fa", 2: "#f59e0b", 3: "#f59e0b", 4: "#f43f5e", 5: "#52525b", 6: "#232329" };
   var CAT_CLASS = { 0: "biz", 1: "fw", 2: "io", 3: "io", 4: "lock", 5: "std", 6: "std" };
 
@@ -428,12 +492,66 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     ctx.fill();
   }
 
+  function applyStaticI18n() {
+    var dur = Math.round(META.durationSec || 60);
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    document.title = "pyxray " + t("reportHtmlSuffix") + " — " + (META.serviceName || "Python Service");
+    document.getElementById("tabReplay").textContent = t("tabTimeline");
+    document.getElementById("tabMemory").textContent = t("tabMemory");
+    document.getElementById("tabFlame").textContent = t("tabFlame", { sec: dur });
+    var btnLang = document.getElementById("btnLang");
+    btnLang.textContent = t("langSwitchBtn");
+    btnLang.setAttribute("aria-label", t("langSwitchAria"));
+
+    document.getElementById("lblSwimlaneTitle").textContent = t("swimlaneTitle");
+    document.getElementById("lblSwimlaneSub").textContent = t("swimlaneSub");
+    document.getElementById("legBiz").textContent = t("legendBiz");
+    document.getElementById("legFw").textContent = t("legendFw");
+    document.getElementById("legIo").textContent = t("legendIo");
+    document.getElementById("legBlock").textContent = t("legendBlock");
+    document.getElementById("legIdle").textContent = t("legendIdle");
+
+    var btnPlay = document.getElementById("btnPlay");
+    btnPlay.textContent = playing ? t("btnPause") : t("btnPlay");
+    btnPlay.setAttribute("aria-label", t("ariaPlay"));
+    var btnPrev = document.getElementById("btnPrev");
+    btnPrev.textContent = t("btnPrev");
+    btnPrev.setAttribute("aria-label", t("ariaPrev"));
+    var btnNext = document.getElementById("btnNext");
+    btnNext.textContent = t("btnNext");
+    btnNext.setAttribute("aria-label", t("ariaNext"));
+    document.getElementById("scrubber").setAttribute("aria-label", t("ariaScrubber"));
+    document.getElementById("speedGroup").setAttribute("aria-label", t("ariaSpeedGroup"));
+    document.getElementById("btnLoop").textContent = loop ? t("loopOn") : t("loopOff");
+
+    document.getElementById("lblTopoTitle").textContent = t("topoTitle");
+    document.getElementById("legTopoBiz").textContent = t("topoLegendBiz");
+    document.getElementById("legTopoIo").textContent = t("topoLegendIo");
+    document.getElementById("legTopoBlock").textContent = t("topoLegendBlock");
+    document.getElementById("legTopoIdle").textContent = t("topoLegendIdle");
+    document.getElementById("lblTopoIdle").textContent = t("topoShowIdle");
+
+    document.getElementById("lblStackTitle").textContent = t("stackTitle");
+    document.getElementById("searchInput").placeholder = t("searchPlaceholder");
+    document.getElementById("lblActiveOnly").textContent = t("chkActiveOnly");
+    document.getElementById("lblBizOnly").textContent = t("chkBusinessOnly");
+
+    document.getElementById("lblFlameTitle").textContent = t("flameTitle", { sec: dur });
+    document.getElementById("btnResetFlame").textContent = t("flameResetZoom");
+    document.getElementById("lblHotspotsTitle").textContent = t("hotspotsTitle");
+    document.getElementById("thFuncLoc").textContent = t("colFuncLoc");
+    document.getElementById("thLayer").textContent = t("colLayer");
+    document.getElementById("thSelf").textContent = t("colSelf");
+    document.getElementById("thTotal").textContent = t("colTotal");
+    document.getElementById("thPct").textContent = t("colActivePct");
+  }
+
   function renderHeroAndDiag() {
     var banner = document.getElementById("diagBanner");
     var lvl = DIAG.healthLevel || "healthy";
     banner.className = "card hero-verdict " + lvl;
     var lvlClass = lvl === "critical" ? "level-critical" : (lvl === "warning" ? "level-warning" : "level-healthy");
-    var lvlText = lvl === "critical" ? "高危性能告警" : (lvl === "warning" ? "存在瓶颈提示" : "运行状态健康");
+    var lvlText = lvl === "critical" ? t("healthCritical") : (lvl === "warning" ? t("healthWarning") : t("healthHealthy"));
 
     var comp = META.compressionStats || {};
     var savedPct = comp.rawFrameRefs ? ((1 - comp.uniqueFrames / comp.rawFrameRefs) * 100).toFixed(1) + "%" : "-";
@@ -442,47 +560,53 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     var cardsHtml = (DIAG.findings || []).slice(0, 6).map(function(f) {
       var isC = f.severity === "critical";
       var isW = f.severity === "warning";
-      var sevTxt = isC ? "高危" : (isW ? "告警" : "提示");
+      var sevTxt = isC ? t("sevCritical") : (isW ? t("sevWarning") : t("sevInfo"));
       var sevCls = isC ? "level-critical" : (isW ? "level-warning" : "level-healthy");
       var barCol = isC ? "#f43f5e" : (isW ? "#f59e0b" : "#10b981");
       var pct = Math.max(4, Math.min(100, f.ratioPct || 0));
+      var fTitle = pickText(f, "title");
+      var fDetail = pickText(f, "detail");
+      var fSuggestion = pickText(f, "suggestion");
       var jumpHtml = f.affectedThread
-        ? "<button class='jump-btn' data-jump='" + esc(f.affectedThread) + "'>定位 ↗</button>"
+        ? "<button class='jump-btn' data-jump='" + esc(f.affectedThread) + "'>" + esc(t("btnLocate")) + " ↗</button>"
         : ((f.category === "memory_accumulation" || f.category === "memory_duplication")
-          ? "<button class='jump-btn' data-open-mem='1'>内存剖析 ↗</button>"
+          ? "<button class='jump-btn' data-open-mem='1'>" + esc(t("btnMemForensics")) + " ↗</button>"
           : "");
       return "<article class='finding-card'>" +
         "<div>" +
-        "<div class='finding-head'><span>" + esc(f.title) + "</span><span class='mono " + sevCls + "' style='white-space:nowrap;'>" + sevTxt + (f.ratioPct ? " · " + f.ratioPct + "%" : "") + "</span></div>" +
+        "<div class='finding-head'><span>" + esc(fTitle) + "</span><span class='mono " + sevCls + "' style='white-space:nowrap;'>" + esc(sevTxt) + (f.ratioPct ? " · " + f.ratioPct + "%" : "") + "</span></div>" +
         (f.ratioPct ? "<div class='meter'><div class='meter-fill' style='width:" + pct + "%;background:" + barCol + "'></div></div>" : "") +
-        "<p class='finding-detail'>" + esc(f.detail) + "</p>" +
+        "<p class='finding-detail'>" + esc(fDetail) + "</p>" +
         "</div>" +
-        "<div class='finding-foot'><span style='overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' title='建议：" + esc(f.suggestion) + "'><span style='color:#71717a;'>建议 · </span>" + esc(f.suggestion) + "</span>" + jumpHtml + "</div>" +
+        "<div class='finding-foot'><span style='overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' title='" + esc(t("adviceTooltipPrefix") + fSuggestion) + "'><span style='color:#71717a;'>" + esc(t("advicePrefix")) + "</span>" + esc(fSuggestion) + "</span>" + jumpHtml + "</div>" +
         "</article>";
     }).join("");
 
     var memSum = MEMORY && MEMORY.summary ? MEMORY.summary : null;
     var kpi4Html = memSum
-      ? "<div class='kpi-cell'><div class='kpi-label'>真实内存 (PSS)</div><div class='kpi-val mono'>" + esc(memSum.realPssMb.toFixed(1)) + " MB</div><div class='kpi-sub mono'>表观 RSS " + esc(Math.round(memSum.totalRssMb)) + "M" + (memSum.windowDeltaMb >= 2 ? " <span class='level-critical'>+" + esc(memSum.windowDeltaMb.toFixed(1)) + "M</span>" : "") + "</div></div>"
-      : "<div class='kpi-cell'><div class='kpi-label'>栈帧去重</div><div class='kpi-val mono'>" + esc(savedPct) + "</div><div class='kpi-sub mono'>" + esc(comp.uniqueFrames || 0) + "/" + esc(comp.rawFrameRefs || 0) + "</div></div>";
+      ? "<div class='kpi-cell'><div class='kpi-label'>" + esc(t("kpiRealPss")) + "</div><div class='kpi-val mono'>" + esc(memSum.realPssMb.toFixed(1)) + " MB</div><div class='kpi-sub mono'>" + esc(t("kpiApparentRss", { val: Math.round(memSum.totalRssMb) })) + (memSum.windowDeltaMb >= 2 ? " <span class='level-critical'>+" + esc(memSum.windowDeltaMb.toFixed(1)) + "M</span>" : "") + "</div></div>"
+      : "<div class='kpi-cell'><div class='kpi-label'>" + esc(t("kpiFrameDedup")) + "</div><div class='kpi-val mono'>" + esc(savedPct) + "</div><div class='kpi-sub mono'>" + esc(comp.uniqueFrames || 0) + "/" + esc(comp.rawFrameRefs || 0) + "</div></div>";
+
+    var headline = pickText(DIAG, "summaryHeadline") || t("reportHtmlSuffix");
+    var summary = pickText(DIAG, "plainSummary") || "";
 
     banner.innerHTML =
       "<div class='hero-top'>" +
       "<div class='hero-left'>" +
       "<div class='hero-meta'>" +
-      "<span class='" + lvlClass + "' style='font-weight:600;'>" + lvlText + "</span><span class='sep'>·</span>" +
+      "<span class='" + lvlClass + "' style='font-weight:600;'>" + esc(lvlText) + "</span><span class='sep'>·</span>" +
       "<span style='color:#d4d4d8;'>" + esc(META.framework) + "</span><span class='sep'>·</span>" +
       "<span>" + esc(META.serverType) + "</span><span class='sep'>·</span>" +
-      "<span>" + esc(META.discoveryMode) + " 自动发现</span><span class='sep'>·</span>" +
+      "<span>" + esc(t("autoDiscovery", { mode: META.discoveryMode || "" })) + "</span><span class='sep'>·</span>" +
       "<span class='mono'>Python " + esc(META.pythonVersion) + "</span>" +
       "</div>" +
-      "<h1 class='hero-title'>" + esc(META.serviceName) + " — " + esc(DIAG.summaryHeadline || "诊断概览") + "</h1>" +
-      "<p class='hero-summary'>" + esc(DIAG.plainSummary || "") + "</p>" +
+      "<h1 class='hero-title'>" + esc(META.serviceName) + " — " + esc(headline) + "</h1>" +
+      "<p class='hero-summary'>" + esc(summary) + "</p>" +
       "</div>" +
       "<div class='kpi-strip'>" +
-      "<div class='kpi-cell'><div class='kpi-label'>采样窗口</div><div class='kpi-val mono'>" + esc(META.durationSec) + "s</div><div class='kpi-sub mono'>" + esc(META.totalSnapshots) + " 帧快照</div></div>" +
-      "<div class='kpi-cell'><div class='kpi-label'>进程 / 线程</div><div class='kpi-val mono'>" + esc(META.processCount) + " / " + esc(META.totalThreadCount) + "</div><div class='kpi-sub'>完整进程树</div></div>" +
-      "<div class='kpi-cell'><div class='kpi-label'>高危告警</div><div class='kpi-val mono " + (critCnt > 0 ? "level-critical" : "level-healthy") + "'>" + critCnt + " 项</div><div class='kpi-sub'>共 " + (DIAG.findings || []).length + " 条诊断</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>" + esc(t("kpiWindow")) + "</div><div class='kpi-val mono'>" + esc(META.durationSec) + "s</div><div class='kpi-sub mono'>" + esc(t("kpiSnapshots", { n: META.totalSnapshots || 0 })) + "</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>" + esc(t("kpiProcThread")) + "</div><div class='kpi-val mono'>" + esc(META.processCount) + " / " + esc(META.totalThreadCount) + "</div><div class='kpi-sub'>" + esc(t("kpiFullTree")) + "</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>" + esc(t("kpiCritAlerts")) + "</div><div class='kpi-val mono " + (critCnt > 0 ? "level-critical" : "level-healthy") + "'>" + esc(t("kpiCritCount", { n: critCnt })) + "</div><div class='kpi-sub'>" + esc(t("kpiTotalFindings", { n: (DIAG.findings || []).length })) + "</div></div>" +
       kpi4Html +
       "</div></div>" +
       (cardsHtml ? "<div class='findings-grid'>" + cardsHtml + "</div>" : "");
@@ -539,7 +663,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
 
     ctx.fillStyle = "#71717a";
     ctx.font = "500 11px " + getComputedStyle(document.body).getPropertyValue("--sans");
-    ctx.fillText("进程 / 线程泳道", 16, 21);
+    ctx.fillText(t("swimlaneAxisTitle"), 16, 21);
 
     var ticks = 6;
     for (var tk = 0; tk <= ticks; tk++) {
@@ -620,14 +744,14 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
 
   function renderTree() {
     var container = document.getElementById("processTree");
-    if (!SNAPSHOTS.length) { container.innerHTML = "<div class='empty-box'>暂无快照数据</div>"; return; }
+    if (!SNAPSHOTS.length) { container.innerHTML = "<div class='empty-box'>" + esc(t("noSnapshots")) + "</div>"; return; }
     var snap = SNAPSHOTS[currentIndex];
     var prevSnap = currentIndex > 0 ? SNAPSHOTS[currentIndex - 1] : null;
     var maxMs = SNAPSHOTS[SNAPSHOTS.length - 1].t;
     var clockStr = fmtSec(snap.t) + " / " + fmtSec(maxMs);
     document.getElementById("timeLabel").textContent = clockStr;
     document.getElementById("headerClock").textContent = clockStr;
-    document.getElementById("snapMetaLabel").textContent = "快照 #" + (currentIndex + 1) + " / " + SNAPSHOTS.length + " · T+" + fmtSec(snap.t);
+    document.getElementById("snapMetaLabel").textContent = t("topoSnapMeta", { idx: currentIndex + 1, total: SNAPSHOTS.length, sec: fmtSec(snap.t) });
     document.getElementById("scrubber").value = String(currentIndex);
 
     var q = searchQuery.trim().toLowerCase();
@@ -635,14 +759,14 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     PROCESSES.forEach(function(proc) {
       var pm = snap.p[String(proc.pid)] || [0, 0, 0, 0, 0, "S"];
       var ths = [];
-      THREADS.filter(function(t) { return t.pid === proc.pid; }).forEach(function(th) {
+      THREADS.filter(function(tItem) { return tItem.pid === proc.pid; }).forEach(function(th) {
         var entry = snap.th[th.key];
         if (!entry) return;
         if (activeOnly && entry[0] === 3) return;
         var decoded = (entry[1] || []).map(decodeFrame);
         if (q) {
           var hit = th.name.toLowerCase().indexOf(q) !== -1 || decoded.some(function(fr) {
-            return fr.file.toLowerCase().indexOf(q) !== -1 || fr.func.toLowerCase().indexOf(q) !== -1 || fr.subTag.toLowerCase().indexOf(q) !== -1;
+            return fr.file.toLowerCase().indexOf(q) !== -1 || fr.func.toLowerCase().indexOf(q) !== -1 || fr.subTag.toLowerCase().indexOf(q) !== -1 || tSubTag(fr.subTag).toLowerCase().indexOf(q) !== -1;
           });
           if (!hit) return;
         }
@@ -652,28 +776,28 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     });
 
     if (!filtered.length) {
-      container.innerHTML = "<div class='empty-box'>当前搜索或过滤条件下没有匹配的线程快照。</div>";
+      container.innerHTML = "<div class='empty-box'>" + esc(t("noMatchedThreads")) + "</div>";
       return;
     }
 
     var focused = null;
     filtered.forEach(function(p) {
-      p.ths.forEach(function(t) { if (t.th.key === selectedThreadKey) focused = { p: p, t: t }; });
+      p.ths.forEach(function(tItem) { if (tItem.th.key === selectedThreadKey) focused = { p: p, t: tItem }; });
     });
     if (!focused) {
       filtered.forEach(function(p) {
-        p.ths.forEach(function(t) { if (!focused && t.st !== 3) focused = { p: p, t: t }; });
+        p.ths.forEach(function(tItem) { if (!focused && tItem.st !== 3) focused = { p: p, t: tItem }; });
       });
     }
     if (!focused) focused = { p: filtered[0], t: filtered[0].ths[0] };
     selectedThreadKey = focused.t.th.key;
 
     var railHtml = filtered.map(function(p) {
-      var btns = p.ths.map(function(t) {
-        var isAct = t.th.key === selectedThreadKey;
-        var topFn = t.frames.length ? t.frames[0].func + "()" : "空闲等待";
-        return "<button class='rail-thread" + (isAct ? " active" : "") + "' data-select='" + esc(t.th.key) + "'>" +
-          "<div class='rail-thread-top'><span class='mono'>" + esc(t.th.name) + "</span><span class='st-" + t.st + "' style='font-size:11px;'>" + esc(STATE_LABELS[t.st] || "未知") + "</span></div>" +
+      var btns = p.ths.map(function(tItem) {
+        var isAct = tItem.th.key === selectedThreadKey;
+        var topFn = tItem.frames.length ? tItem.frames[0].func + "()" : t("idleWait");
+        return "<button class='rail-thread" + (isAct ? " active" : "") + "' data-select='" + esc(tItem.th.key) + "'>" +
+          "<div class='rail-thread-top'><span class='mono'>" + esc(tItem.th.name) + "</span><span class='st-" + tItem.st + "' style='font-size:11px;'>" + esc(tState(tItem.st)) + "</span></div>" +
           "<div class='rail-thread-fn mono'>" + esc(topFn) + "</div></button>";
       }).join("");
       return "<div class='rail-proc'><div class='rail-proc-head mono'><span>[" + esc(p.proc.role) + "] PID " + esc(p.proc.pid) + "</span><span>" + esc(p.pm[0]) + "% · " + esc(p.pm[1]) + "MB</span></div>" + btns + "</div>";
@@ -696,19 +820,19 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
       framesHtml += "<li class='stack-frame " + (CAT_CLASS[fr.cat] || "std") + (changed ? " changed" : "") + "'>" +
         "<span class='mono'><span class='frame-depth'>#" + num + "</span><strong>" + esc(fr.func) + "()</strong> " +
         "<span style='color:#a1a1aa;margin-left:8px;'>" + esc(fr.file) + ":" + esc(fr.line) + "</span>" +
-        (changed ? "<span class='changed-mark'>变化帧</span>" : "") + "</span>" +
-        "<span class='frame-tag'>" + esc(fr.subTag) + "</span></li>";
+        (changed ? "<span class='changed-mark'>" + esc(t("changedFrame")) + "</span>" : "") + "</span>" +
+        "<span class='frame-tag'>" + esc(tSubTag(fr.subTag)) + "</span></li>";
     });
 
     var toggleBtn = hiddenStd > 0
-      ? "<button class='collapse-btn' data-expand='" + esc(ft.th.key) + "'>▸ 展开 " + hiddenStd + " 个底层库 / 空闲帧</button>"
-      : (isExp ? "<button class='collapse-btn' data-expand='" + esc(ft.th.key) + "'>▾ 折叠底层标准库与空闲帧</button>" : "");
+      ? "<button class='collapse-btn' data-expand='" + esc(ft.th.key) + "'>▸ " + esc(t("expandStd", { n: hiddenStd })) + "</button>"
+      : (isExp ? "<button class='collapse-btn' data-expand='" + esc(ft.th.key) + "'>▾ " + esc(t("collapseStd")) + "</button>" : "");
 
     var detailHtml =
       "<div class='detail-head'>" +
       "<div><div class='mono' style='font-size:14px;font-weight:600;color:#fafafa;'>" + esc(ft.th.name) +
       " <span style='color:#71717a;font-weight:400;font-size:12px;'>TID " + esc(ft.th.tid) + "</span> · " +
-      "<span class='st-" + ft.st + "' style='font-size:12px;'>" + esc(STATE_LABELS[ft.st] || "未知") + "</span></div>" +
+      "<span class='st-" + ft.st + "' style='font-size:12px;'>" + esc(tState(ft.st)) + "</span></div>" +
       "<div class='mono' style='font-size:11px;color:#71717a;margin-top:4px;'>[" + esc(fp.proc.role) + "] PID " + esc(fp.proc.pid) + " — " + esc(fp.proc.cmdline) + "</div></div>" +
       "<div class='mono' style='font-size:12px;color:#a1a1aa;display:flex;gap:14px;flex-wrap:wrap;'>" +
       "<span>CPU <strong style='color:#f4f4f5'>" + esc(fp.pm[0]) + "%</strong></span>" +
@@ -716,7 +840,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
       "<span>RSS <strong style='color:#f4f4f5'>" + esc(fp.pm[1]) + " MB</strong></span>" +
       "<span>FD <strong style='color:#f4f4f5'>" + esc(fp.pm[3]) + "</strong></span>" +
       "<span>TCP <strong style='color:#f4f4f5'>" + esc(fp.pm[4]) + "</strong></span></div></div>" +
-      "<ol class='stack-list'>" + (framesHtml || "<li class='stack-frame std'>当前过滤条件下无业务代码帧</li>") + "</ol>" + toggleBtn;
+      "<ol class='stack-list'>" + (framesHtml || "<li class='stack-frame std'>" + esc(t("noBizFrames")) + "</li>") + "</ol>" + toggleBtn;
 
     container.innerHTML = "<div class='ide-split'><div class='ide-rail'>" + railHtml + "</div><div class='ide-detail'>" + detailHtml + "</div></div>";
 
@@ -790,7 +914,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         var maxChars = Math.floor((pw - 14) / 7.8);
         var txt = maxChars >= 5 ? (cell.node.name.length > maxChars ? cell.node.name.slice(0, maxChars - 1) + "…" : cell.node.name) : "";
         rects += "<g class='flame-cell' data-func='" + esc(cell.node.func || "") + "' style='cursor:pointer'>" +
-          "<title>" + esc(cell.node.name) + " — " + cell.node.value + " 样本</title>" +
+          "<title>" + esc(t("flameTooltipSamples", { name: cell.node.name, n: cell.node.value })) + "</title>" +
           "<rect x='" + px.toFixed(1) + "' y='" + y + "' width='" + pw.toFixed(1) + "' height='" + (rowH - 4) + "' rx='4' fill='" + fill + "' fill-opacity='" + (depth === 0 ? "1" : "0.88") + "' stroke='rgba(255,255,255,0.08)' stroke-width='0.75' />" +
           (txt ? "<text x='" + (px + 7).toFixed(1) + "' y='" + (y + 16) + "' fill='#fafafa' font-size='11' font-family='monospace'>" + esc(txt) + "</text>" : "") +
           "</g>";
@@ -798,10 +922,10 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     });
 
     document.getElementById("flameSubtitle").textContent =
-      "共聚合 " + root.value + " 次活跃样本" + (flameRootFilter ? " · 当前聚焦：" + flameRootFilter : " · 点击函数块聚焦缩放");
+      t("flameSub", { n: root.value }) + (flameRootFilter ? t("flameFocused", { fn: flameRootFilter }) : "");
     document.getElementById("flameGraph").innerHTML = root.value > 0
       ? "<svg viewBox='0 0 " + svgW + " " + svgH + "' style='width:100%;min-width:760px;height:auto;display:block;'>" + rects + "</svg>"
-      : "<div class='empty-box'>暂无活跃调用栈可聚合生成火焰图</div>";
+      : "<div class='empty-box'>" + esc(t("flameEmpty")) + "</div>";
 
     document.querySelectorAll(".flame-cell").forEach(function(g) {
       g.addEventListener("click", function() {
@@ -814,12 +938,12 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
       var w = Math.max(4, Math.min(100, h.pct || 0));
       return "<tr>" +
         "<td class='mono'><strong>" + esc(h.func) + "()</strong><div style='color:#71717a;font-size:11px;'>" + esc(h.file) + ":" + esc(h.line) + "</div></td>" +
-        "<td style='color:#a1a1aa;'>" + esc(h.subTag || h.category) + "</td>" +
+        "<td style='color:#a1a1aa;'>" + esc(tSubTag(h.subTag || h.category)) + "</td>" +
         "<td class='num mono' style='color:#a1a1aa;'>" + esc(h.selfSamples) + "</td>" +
         "<td class='num mono'>" + esc(h.totalSamples) + "</td>" +
         "<td class='num mono'><span class='pct-bar-wrap'><span class='pct-bar'><span class='pct-bar-fill' style='width:" + w + "%'></span></span><strong style='color:#fafafa;min-width:44px;text-align:right;'>" + esc(h.pct) + "%</strong></span></td>" +
         "</tr>";
-    }).join("") || "<tr><td colspan='5' class='empty-box'>暂无热点数据</td></tr>";
+    }).join("") || "<tr><td colspan='5' class='empty-box'>" + esc(t("noHotspots")) + "</td></tr>";
   }
 
   var showTopoIdle = true;
@@ -832,27 +956,51 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     var biz = null;
     for (var i = 0; i < frames.length; i++) { if (frames[i].cat === 0) { biz = frames[i]; break; } }
     var fn = biz ? biz.func + "()" : (top ? top.func + "()" : "");
+    if (lang === "zh") {
+      if (st === 5) {
+        if (frames.some(function(f) { return f.file.indexOf("requests") !== -1 || f.file.indexOf("urllib3") !== -1; })) {
+          return "事件循环阻塞：同步 HTTP 请求卡住主循环（" + fn + "）";
+        }
+        if (frames.some(function(f) { return f.file.indexOf("time.sleep") !== -1 || f.func === "sleep"; })) {
+          return "事件循环阻塞：主线程执行同步 sleep（" + fn + "）";
+        }
+        return "事件循环阻塞：主线程被同步操作卡住（" + fn + "）";
+      }
+      if (st === 4) return "疑似卡死：连续停留在 " + fn + " 未推进";
+      if (st === 2 || frames.some(function(f) { return f.cat === 4; })) return "锁竞争等待：阻塞在线程锁获取（" + fn + "）";
+      if (st === 3) {
+        if (frames.some(function(f) { return f.file.indexOf("arbiter") !== -1; })) return "主控进程轮询守护 Worker 心跳";
+        if (frames.some(function(f) { return f.file.indexOf("selectors") !== -1 || f.file.indexOf("asyncio") !== -1; })) return "事件循环空闲，等待新请求到达";
+        return "线程池空闲待命，等待任务分发";
+      }
+      if (frames.some(function(f) { return f.cat === 2; })) return "数据库 IO 等待：执行 SQL 查询（" + fn + "）";
+      if (frames.some(function(f) { return f.cat === 3; })) return "网络/外部 IO 等待：等待下游接口响应（" + fn + "）";
+      if (biz) return "CPU 执行业务逻辑：" + biz.func + "()";
+      return top ? "框架调度处理：" + tSubTag(top.subTag || top.func) + "()" : tState(st);
+    }
+
     if (st === 5) {
       if (frames.some(function(f) { return f.file.indexOf("requests") !== -1 || f.file.indexOf("urllib3") !== -1; })) {
-        return "事件循环阻塞：同步 HTTP 请求卡住主循环（" + fn + "）";
+        return "Loop blocked: sync HTTP request (" + fn + ")";
       }
       if (frames.some(function(f) { return f.file.indexOf("time.sleep") !== -1 || f.func === "sleep"; })) {
-        return "事件循环阻塞：主线程执行同步 sleep（" + fn + "）";
+        return "Loop blocked: sync sleep on main loop (" + fn + ")";
       }
-      return "事件循环阻塞：主线程被同步操作卡住（" + fn + "）";
+      return "Loop blocked: sync call stalled (" + fn + ")";
     }
-    if (st === 4) return "疑似卡死：连续停留在 " + fn + " 未推进";
-    if (st === 2 || frames.some(function(f) { return f.cat === 4; })) return "锁竞争等待：阻塞在线程锁获取（" + fn + "）";
+    if (st === 4) return "Suspected stuck on " + fn;
+    if (st === 2 || frames.some(function(f) { return f.cat === 4; })) return "Lock wait: acquiring thread lock (" + fn + ")";
     if (st === 3) {
-      if (frames.some(function(f) { return f.file.indexOf("arbiter") !== -1; })) return "主控进程轮询守护 Worker 心跳";
-      if (frames.some(function(f) { return f.file.indexOf("selectors") !== -1 || f.file.indexOf("asyncio") !== -1; })) return "事件循环空闲，等待新请求到达";
-      return "线程池空闲待命，等待任务分发";
+      if (frames.some(function(f) { return f.file.indexOf("arbiter") !== -1; })) return "Master polling worker heartbeats";
+      if (frames.some(function(f) { return f.file.indexOf("selectors") !== -1 || f.file.indexOf("asyncio") !== -1; })) return "Event loop idle, awaiting requests";
+      return "Worker pool idle, awaiting tasks";
     }
-    if (frames.some(function(f) { return f.cat === 2; })) return "数据库 IO 等待：执行 SQL 查询（" + fn + "）";
-    if (frames.some(function(f) { return f.cat === 3; })) return "网络/外部 IO 等待：等待下游接口响应（" + fn + "）";
-    if (biz) return "CPU 执行业务逻辑：" + biz.func + "()";
-    return top ? "框架调度处理：" + (top.subTag || top.func) + "()" : (STATE_LABELS[st] || "运行中");
+    if (frames.some(function(f) { return f.cat === 2; })) return "DB IO wait: executing SQL (" + fn + ")";
+    if (frames.some(function(f) { return f.cat === 3; })) return "Net IO wait: awaiting HTTP (" + fn + ")";
+    if (biz) return "Running business logic: " + biz.func + "()";
+    return top ? "Framework dispatch: " + tSubTag(top.subTag || top.func) : tState(st);
   }
+
   function topoStateStroke(st) {
     if (st === 5 || st === 4 || st === 2) return "#f43f5e";
     if (st === 1) return "#f59e0b";
@@ -880,7 +1028,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     if (!wrap || !SNAPSHOTS.length) return;
     var snap = SNAPSHOTS[currentIndex];
     var prevSnap = currentIndex > 0 ? SNAPSHOTS[currentIndex - 1] : null;
-    if (metaLbl) metaLbl.textContent = "快照 #" + (currentIndex + 1) + " / " + SNAPSHOTS.length + " · T+" + fmtSec(snap.t);
+    if (metaLbl) metaLbl.textContent = t("topoSnapMeta", { idx: currentIndex + 1, total: SNAPSHOTS.length, sec: fmtSec(snap.t) });
 
     var memByPid = {};
     if (MEMORY && MEMORY.processes) {
@@ -898,7 +1046,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
       var mRow = memByPid[proc.pid] || null;
       var rss = pm[1] || 0;
       var pss = (pm[6] != null && pm[6] > 0) ? pm[6] : (mRow ? mRow.pssMb : rss);
-      var allTh = THREADS.filter(function(t) { return t.pid === proc.pid; }).map(function(th) {
+      var allTh = THREADS.filter(function(tItem) { return tItem.pid === proc.pid; }).map(function(th) {
         var entry = snap.th[th.key];
         var st = entry ? entry[0] : 3;
         var fids = entry ? (entry[1] || []) : [];
@@ -908,7 +1056,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         if (prevE && prevE[1]) prevE[1].forEach(function(id) { prevMap[id] = true; });
         var sameTop = !!(prevE && prevE[1] && prevE[1].length && fids.length && prevE[1][0] === fids[0] && prevE[0] === st);
         var isLoop = st === 3 || st === 4 || st === 5 || st === 2 || sameTop;
-        var loopLbl = st === 5 ? "阻塞循环 ↻" : (st === 4 ? "持续卡住 ↻" : (st === 2 ? "锁等待 ↻" : (st === 3 ? "事件等待 ↻" : "持续执行 ↻")));
+        var loopLbl = tLoop(st);
         var c2c = decoded.slice().reverse();
         var meaningful = st === 3 ? c2c.slice(-1) : c2c.filter(function(f, idx, arr) {
           return f.cat === 0 || f.cat === 2 || f.cat === 3 || f.cat === 4 || idx === arr.length - 1 || (idx === 0 && f.cat === 1);
@@ -918,16 +1066,16 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         });
         var doing = describeDoing(st, decoded);
         var obj = {
-          th: th, st: st, stLabel: STATE_LABELS[st] || "未知", doing: doing,
+          th: th, st: st, stLabel: tState(st), doing: doing,
           isLoop: isLoop, loopLbl: loopLbl,
-          topFunc: decoded[0] ? decoded[0].func + "()" : "空闲",
+          topFunc: decoded[0] ? decoded[0].func + "()" : t("idleWait"),
           chain: chain
         };
         if (th.key === selectedThreadKey) { focusedProc = proc; focusedTh = obj; }
         return obj;
       });
 
-      var visTh = showTopoIdle ? allTh : allTh.filter(function(t) { return t.st !== 3 || t.th.key === selectedThreadKey; });
+      var visTh = showTopoIdle ? allTh : allTh.filter(function(tItem) { return tItem.st !== 3 || tItem.th.key === selectedThreadKey; });
       if (!visTh.length) visTh = allTh.slice(0, 1);
 
       var groupW = Math.max(PROC_W, visTh.length * TH_W + Math.max(0, visTh.length - 1) * TH_GAP);
@@ -951,18 +1099,18 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         tx += TH_W + TH_GAP;
       });
 
-      var hasCrit = allTh.some(function(t) { return t.st === 5 || t.st === 4 || t.st === 2; });
-      var hasIo = allTh.some(function(t) { return t.st === 1; });
-      var hasAct = allTh.some(function(t) { return t.st !== 3; });
+      var hasCrit = allTh.some(function(tItem) { return tItem.st === 5 || tItem.st === 4 || tItem.st === 2; });
+      var hasIo = allTh.some(function(tItem) { return tItem.st === 1; });
+      var hasAct = allTh.some(function(tItem) { return tItem.st !== 3; });
       var accent = hasCrit ? "#f43f5e" : (hasIo ? "#f59e0b" : (hasAct ? "#10b981" : "#52525b"));
-      var lead = allTh.find(function(t) { return t.st === 5 || t.st === 4 || t.st === 2; }) || allTh.find(function(t) { return t.st !== 3; }) || allTh[0];
+      var lead = allTh.find(function(tItem) { return tItem.st === 5 || tItem.st === 4 || tItem.st === 2; }) || allTh.find(function(tItem) { return tItem.st !== 3; }) || allTh[0];
 
       placedProcs.push({
         x: px, y: PROC_Y, w: PROC_W, h: PROC_H, cx: pcx, idx: pIdx, proc: proc,
         cpu: pm[0] || 0, rss: rss, pss: pss, fds: pm[3] || 0, tcps: pm[4] || 0, nTh: pm[2] || allTh.length,
         memDelta: mRow ? mRow.deltaMb : 0, memPatCode: mRow ? mRow.patternCode : "healthy",
-        memPatLabel: mRow ? mRow.patternLabel : "内存平稳",
-        summary: lead ? lead.doing : "待命中", accent: accent, threads: pThs
+        memPatLabel: tMemPattern(mRow ? mRow.patternCode : "healthy", mRow ? pickText(mRow, "patternLabel") : ""),
+        summary: lead ? lead.doing : t("idleWait"), accent: accent, threads: pThs
       });
       cursorX += groupW + PROC_GAP;
     });
@@ -978,17 +1126,15 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
       "<marker id='aCrit' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#f43f5e'/></marker>" +
       "</defs><rect width='" + totalW + "' height='" + totalH + "' fill='url(#tDots)'/>";
 
-    // Horizontal concurrency connectors (P1 —— 并发 —— P2)
     for (var pi = 0; pi < placedProcs.length - 1; pi++) {
       var a = placedProcs[pi], b = placedProcs[pi + 1];
       var x1 = a.x + a.w, x2 = b.x, cy = a.y + a.h / 2, mx = (x1 + x2) / 2;
-      var clbl = a.proc.role === "Master" ? "fork / 管控" : "并发执行";
+      var clbl = a.proc.role === "Master" ? t("topoMasterConn") : t("topoWorkerConn");
       svg += "<line x1='" + (x1 + 4) + "' y1='" + cy + "' x2='" + (x2 - 4) + "' y2='" + cy + "' stroke='rgba(255,255,255,0.22)' stroke-width='1.5'" + (a.proc.role === "Master" ? " stroke-dasharray='5 4'" : "") + "/>" +
-        "<rect x='" + (mx - 38) + "' y='" + (cy - 12) + "' width='76' height='24' rx='6' fill='#111114' stroke='rgba(255,255,255,0.14)'/>" +
-        "<text x='" + mx + "' y='" + (cy + 4) + "' text-anchor='middle' fill='#d4d4d8' font-size='11' font-weight='600'>" + clbl + "</text>";
+        "<rect x='" + (mx - 42) + "' y='" + (cy - 12) + "' width='84' height='24' rx='6' fill='#111114' stroke='rgba(255,255,255,0.14)'/>" +
+        "<text x='" + mx + "' y='" + (cy + 4) + "' text-anchor='middle' fill='#d4d4d8' font-size='10.5' font-weight='600'>" + esc(clbl) + "</text>";
     }
 
-    // Branch edges + self-loop arcs + vertical stack lines
     placedProcs.forEach(function(pp) {
       pp.threads.forEach(function(pt) {
         var st = pt.data.st;
@@ -999,8 +1145,8 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         if (pt.data.isLoop) {
           svg += "<path d='M" + pt.x + " " + (pt.y + 22) + " C" + (pt.x - 24) + " " + (pt.y + 10) + "," + (pt.x - 24) + " " + (pt.y + 62) + "," + (pt.x - 2) + " " + (pt.y + 52) + "' fill='none' stroke='" + col + "' stroke-width='1.35'" + (st === 3 ? " stroke-dasharray='3 3' stroke-opacity='0.55'" : " stroke-opacity='0.9'") + " marker-end='" + mk + "'/>";
         }
-        pt.frames.forEach(function(pf, fi) {
-          var fy1 = fi === 0 ? pt.y + pt.h : pt.frames[fi - 1].y + pt.frames[fi - 1].h;
+        pt.frames.forEach(function(pf, idx) {
+          var fy1 = idx === 0 ? pt.y + pt.h : pt.frames[idx - 1].y + pt.frames[idx - 1].h;
           var fy2 = pf.y - 3;
           var fc = topoCatColor(pf.step.fr.cat);
           var fmk = pf.step.fr.cat === 4 ? "url(#aCrit)" : ((pf.step.fr.cat === 2 || pf.step.fr.cat === 3) ? "url(#aWarn)" : (pf.step.fr.cat === 0 ? "url(#aBiz)" : "url(#aMuted)"));
@@ -1009,7 +1155,6 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
       });
     });
 
-    // Process nodes
     placedProcs.forEach(function(pp) {
       var tag = pp.proc.role === "Master" ? "M" : ("P" + pp.idx);
       var cpuW = Math.min(100, Math.max(2, pp.cpu));
@@ -1020,17 +1165,16 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         "<circle cx='" + (pp.x + 22) + "' cy='" + (pp.y + 24) + "' r='11' fill='#18181b' stroke='" + pp.accent + "' stroke-width='1.2'/>" +
         "<text x='" + (pp.x + 22) + "' y='" + (pp.y + 28) + "' text-anchor='middle' fill='#fafafa' font-size='10' font-weight='700' font-family='monospace'>" + tag + "</text>" +
         "<text x='" + (pp.x + 40) + "' y='" + (pp.y + 23) + "' fill='#fafafa' font-size='12.5' font-weight='600' font-family='monospace'>[" + esc(pp.proc.role) + "] PID " + esc(pp.proc.pid) + "</text>" +
-        "<text x='" + (pp.x + 40) + "' y='" + (pp.y + 38) + "' fill='#a1a1aa' font-size='10.5'>" + esc(clipStr(pp.summary, 22)) + "</text>" +
+        "<text x='" + (pp.x + 40) + "' y='" + (pp.y + 38) + "' fill='#a1a1aa' font-size='10.5'>" + esc(clipStr(pp.summary, 28)) + "</text>" +
         "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 62) + "' fill='#71717a' font-size='10' font-family='monospace'>CPU</text>" +
         "<text x='" + (pp.x + 42) + "' y='" + (pp.y + 62) + "' fill='" + (pp.cpu >= 60 ? "#fb7185" : "#f4f4f5") + "' font-size='10.5' font-weight='600' font-family='monospace'>" + pp.cpu.toFixed(1) + "%</text>" +
         "<rect x='" + (pp.x + 86) + "' y='" + (pp.y + 55) + "' width='" + (pp.w - 100) + "' height='6' rx='3' fill='#27272a'/>" +
         "<rect x='" + (pp.x + 86) + "' y='" + (pp.y + 55) + "' width='" + (((pp.w - 100) * cpuW) / 100).toFixed(1) + "' height='6' rx='3' fill='" + (pp.cpu >= 60 ? "#f43f5e" : "#10b981") + "'/>" +
         "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 83) + "' fill='#a1a1aa' font-size='10.5' font-family='monospace'>PSS <tspan fill='#fafafa' font-weight='600'>" + pp.pss.toFixed(0) + "M</tspan> / RSS " + pp.rss.toFixed(0) + "M" + (pp.memDelta >= 4 ? "<tspan fill='#fb7185' font-weight='600'> +" + pp.memDelta.toFixed(0) + "M</tspan>" : "") + "</text>" +
-        "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 100) + "' fill='#71717a' font-size='10' font-family='monospace'>线程 " + pp.nTh + " · FD " + pp.fds + " · TCP " + pp.tcps + "</text>" +
+        "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 100) + "' fill='#71717a' font-size='10' font-family='monospace'>" + esc(t("topoProcMetrics", { th: pp.nTh, fd: pp.fds, tcp: pp.tcps })) + "</text>" +
         "</g>";
     });
 
-    // Thread & Call Stack nodes
     placedProcs.forEach(function(pp) {
       pp.threads.forEach(function(pt) {
         var d = pt.data;
@@ -1041,23 +1185,24 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         svg += "<g class='topo-click' data-tk='" + esc(d.th.key) + "' style='cursor:pointer'>" +
           "<rect x='" + pt.x + "' y='" + pt.y + "' width='" + pt.w + "' height='" + pt.h + "' rx='10' fill='" + (isSel ? "#18181b" : "#111114") + "' stroke='" + (isSel ? "#fafafa" : col) + "' stroke-opacity='" + (isSel ? 0.8 : (st === 3 ? 0.35 : 0.75)) + "' stroke-width='" + (isSel ? 1.6 : 1.1) + "'/>" +
           "<circle cx='" + (pt.x + 14) + "' cy='" + (pt.y + 20) + "' r='4' fill='" + col + "'/>" +
-          "<text x='" + (pt.x + 24) + "' y='" + (pt.y + 24) + "' fill='" + (st === 3 ? "#a1a1aa" : "#fafafa") + "' font-size='11.5' font-weight='600' font-family='monospace'>" + esc(clipStr(d.th.name, 16)) + "</text>" +
-          "<text x='" + (pt.x + pt.w - 10) + "' y='" + (pt.y + 24) + "' text-anchor='end' fill='" + tcol + "' font-size='10' font-weight='600'>" + esc(d.stLabel) + "</text>" +
-          "<text x='" + (pt.x + 12) + "' y='" + (pt.y + 44) + "' fill='" + (st === 3 ? "#71717a" : "#d4d4d8") + "' font-size='10.5'>" + esc(clipStr(d.doing, 20)) + "</text>" +
-          "<text x='" + (pt.x + 12) + "' y='" + (pt.y + 62) + "' fill='#71717a' font-size='10' font-family='monospace'>" + esc(clipStr(d.topFunc, 18) + (d.isLoop ? " · " + d.loopLbl : "")) + "</text>" +
+          "<text x='" + (pt.x + 24) + "' y='" + (pt.y + 24) + "' fill='" + (st === 3 ? "#a1a1aa" : "#fafafa") + "' font-size='11.5' font-weight='600' font-family='monospace'>" + esc(clipStr(d.th.name, 14)) + "</text>" +
+          "<text x='" + (pt.x + pt.w - 10) + "' y='" + (pt.y + 24) + "' text-anchor='end' fill='" + tcol + "' font-size='9.5' font-weight='600'>" + esc(clipStr(d.stLabel, 14)) + "</text>" +
+          "<text x='" + (pt.x + 12) + "' y='" + (pt.y + 44) + "' fill='" + (st === 3 ? "#71717a" : "#d4d4d8") + "' font-size='10'>" + esc(clipStr(d.doing, 26)) + "</text>" +
+          "<text x='" + (pt.x + 12) + "' y='" + (pt.y + 62) + "' fill='#71717a' font-size='9.5' font-family='monospace'>" + esc(clipStr(d.topFunc, 16) + (d.isLoop ? " · " + d.loopLbl : "")) + "</text>" +
           "</g>";
 
-        pt.frames.forEach(function(pf, fi) {
+        pt.frames.forEach(function(pf, idx) {
           var fr = pf.step.fr;
           var fc = topoCatColor(fr.cat);
-          var isLeaf = fi === pt.frames.length - 1 && st !== 3;
+          var isLeaf = idx === pt.frames.length - 1 && st !== 3;
           var sf = fr.file.split("/").slice(-1)[0] || fr.file;
           var bg = fr.cat === 4 ? "rgba(244,63,94,0.12)" : (fr.cat === 0 ? "rgba(16,185,129,0.10)" : ((fr.cat === 2 || fr.cat === 3) ? "rgba(245,158,11,0.10)" : "#0e0e12"));
+          var fTag = fr.subTag ? tSubTag(fr.subTag) : (isLeaf ? t("topoLeafTag") : "");
           svg += "<g class='topo-click' data-tk='" + esc(d.th.key) + "' style='cursor:pointer'>" +
             "<rect x='" + pf.x + "' y='" + pf.y + "' width='" + pf.w + "' height='" + pf.h + "' rx='8' fill='" + bg + "' stroke='" + (pf.step.changed ? "#fafafa" : fc) + "' stroke-opacity='" + (pf.step.changed ? 0.65 : (isLeaf ? 0.85 : 0.35)) + "' stroke-width='" + (pf.step.changed || isLeaf ? 1.3 : 1) + "'/>" +
             "<text x='" + (pf.x + 10) + "' y='" + (pf.y + 17) + "' fill='#f4f4f5' font-size='11' font-weight='" + (fr.cat === 0 || isLeaf ? 600 : 500) + "' font-family='monospace'>" + esc(clipStr(fr.func + "()", 22)) + "</text>" +
-            "<text x='" + (pf.x + 10) + "' y='" + (pf.y + 33) + "' fill='#71717a' font-size='9.5' font-family='monospace'>" + esc(clipStr(sf + ":" + fr.line, 18)) + "</text>" +
-            "<text x='" + (pf.x + pf.w - 8) + "' y='" + (pf.y + 33) + "' text-anchor='end' fill='" + fc + "' font-size='9.5'>" + esc(clipStr(fr.subTag || (isLeaf ? "当前执行点" : ""), 10)) + "</text>" +
+            "<text x='" + (pf.x + 10) + "' y='" + (pf.y + 33) + "' fill='#71717a' font-size='9.5' font-family='monospace'>" + esc(clipStr(sf + ":" + fr.line, 16)) + "</text>" +
+            "<text x='" + (pf.x + pf.w - 8) + "' y='" + (pf.y + 33) + "' text-anchor='end' fill='" + fc + "' font-size='9.5'>" + esc(clipStr(fTag, 13)) + "</text>" +
             "</g>";
         });
       });
@@ -1077,16 +1222,16 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
       var patCol = fpObj.memPatCode === "accumulation" ? "#fb7185" : (fpObj.memPatCode === "duplicate_definition" ? "#fbbf24" : "#34d399");
       foot.innerHTML =
         "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:center;'>" +
-        "<span style='color:#71717a;'>当前聚焦节点</span>" +
+        "<span style='color:#71717a;'>" + esc(t("topoFocusedNode")) + "</span>" +
         "<strong class='mono' style='color:#f4f4f5;'>[" + esc(fpObj.proc.role) + "] PID " + esc(fpObj.proc.pid) + (focusedTh ? " → " + esc(focusedTh.th.name) : "") + "</strong>" +
         "<span style='color:#3f3f46;'>·</span>" +
         "<span style='color:#d4d4d8;'>" + esc(focusedTh ? focusedTh.doing : fpObj.summary) + "</span></div>" +
         "<div class='mono' style='display:flex;flex-wrap:wrap;gap:14px;align-items:center;color:#a1a1aa;'>" +
         "<span>CPU <strong style='color:#fafafa;'>" + fpObj.cpu.toFixed(1) + "%</strong></span>" +
-        "<span>真实 PSS <strong style='color:#34d399;'>" + fpObj.pss.toFixed(1) + " MB</strong></span>" +
-        "<span>表观 RSS <strong style='color:#e4e4e7;'>" + fpObj.rss.toFixed(1) + " MB</strong></span>" +
-        "<span>内存形态 <strong style='color:" + patCol + ";'>" + esc(fpObj.memPatLabel) + "</strong></span>" +
-        "<button class='jump-btn' id='btnTopoMem'>查看内存剖析 ↗</button></div>";
+        "<span>" + esc(t("topoRealPss")) + " <strong style='color:#34d399;'>" + fpObj.pss.toFixed(1) + " MB</strong></span>" +
+        "<span>" + esc(t("topoApparentRss")) + " <strong style='color:#e4e4e7;'>" + fpObj.rss.toFixed(1) + " MB</strong></span>" +
+        "<span>" + esc(t("topoMemPattern")) + " <strong style='color:" + patCol + ";'>" + esc(fpObj.memPatLabel) + "</strong></span>" +
+        "<button class='jump-btn' id='btnTopoMem'>" + esc(t("topoViewMem")) + " ↗</button></div>";
       var btm = document.getElementById("btnTopoMem");
       if (btm) btm.addEventListener("click", function() { switchTab("memory"); });
     }
@@ -1095,13 +1240,13 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
   function stopPlayback() {
     playing = false;
     if (timer) { clearInterval(timer); timer = null; }
-    document.getElementById("btnPlay").textContent = "播放";
+    document.getElementById("btnPlay").textContent = t("btnPlay");
   }
   function startPlayback() {
     if (!SNAPSHOTS.length) return;
     stopPlayback();
     playing = true;
-    document.getElementById("btnPlay").textContent = "暂停";
+    document.getElementById("btnPlay").textContent = t("btnPause");
     var baseMs = Math.max(120, META.sampleIntervalMs || 500);
     timer = setInterval(function() {
       if (currentIndex + 1 < SNAPSHOTS.length) currentIndex++;
@@ -1124,7 +1269,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
   document.getElementById("btnNext").addEventListener("click", function() { stopPlayback(); setIndex(currentIndex + 1); });
   document.getElementById("btnLoop").addEventListener("click", function(e) {
     loop = !loop;
-    e.currentTarget.textContent = loop ? "循环：开" : "循环：关";
+    e.currentTarget.textContent = loop ? t("loopOn") : t("loopOff");
     e.currentTarget.classList.toggle("active", loop);
     e.currentTarget.setAttribute("aria-pressed", String(loop));
   });
@@ -1152,7 +1297,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
   function renderMemoryView() {
     var root = document.getElementById("viewMemory");
     if (!MEMORY || !MEMORY.summary) {
-      root.innerHTML = "<div class='card empty-box'>当前报告未包含真实内存剖析数据。</div>";
+      root.innerHTML = "<div class='card empty-box'>" + esc(t("memUnavailable")) + "</div>";
       return;
     }
     var s = MEMORY.summary;
@@ -1171,8 +1316,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     var vCol = (s.dominantPattern === "accumulation" || s.dominantPattern === "accumulation_and_duplicate")
       ? "#fb7185" : (s.dominantPattern === "duplicate_definition" ? "#fbbf24" : "#34d399");
 
-    // Build SVG trend chart
-    var chartHtml = "<div class='empty-box'>采样点不足</div>";
+    var chartHtml = "<div class='empty-box'>" + esc(t("memTrendInsufficient")) + "</div>";
     if (tl.length > 1) {
       var W = 680, H = 220, pL = 50, pR = 16, pT = 16, pB = 28;
       var pw = W - pL - pR, ph = H - pT - pB;
@@ -1215,37 +1359,47 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     }
 
     var stackBarHtml = "<div class='stack-bar'>" + cats.map(function(c) {
-      return "<div style='width:" + Math.max(2, c.pct) + "%;background:" + esc(c.color) + ";height:100%;' title='" + esc(c.name + ": " + c.sizeMb + " MB") + "'></div>";
+      var cName = pickText(c, "name");
+      return "<div style='width:" + Math.max(2, c.pct) + "%;background:" + esc(c.color) + ";height:100%;' title='" + esc(cName + ": " + c.sizeMb + " MB") + "'></div>";
     }).join("") + "</div>";
 
     var catRowsHtml = cats.map(function(c) {
+      var cName = pickText(c, "name");
+      var cDesc = pickText(c, "description");
       return "<div class='mem-cat-row'>" +
-        "<div class='mem-cat-top'><span><span class='swatch' style='background:" + esc(c.color) + ";margin-right:8px;vertical-align:middle;'></span><strong style='color:#e4e4e7;font-weight:500;'>" + esc(c.name) + "</strong></span>" +
+        "<div class='mem-cat-top'><span><span class='swatch' style='background:" + esc(c.color) + ";margin-right:8px;vertical-align:middle;'></span><strong style='color:#e4e4e7;font-weight:500;'>" + esc(cName) + "</strong></span>" +
         "<span class='mono' style='white-space:nowrap;'><strong style='color:#fafafa;'>" + c.sizeMb.toFixed(1) + " MB</strong> <span style='color:#71717a;margin-left:6px;'>" + c.pct.toFixed(1) + "%</span></span></div>" +
-        "<div class='mem-cat-desc'>" + esc(c.description) + "</div></div>";
+        "<div class='mem-cat-desc'>" + esc(cDesc) + "</div></div>";
     }).join("");
 
     var consHtml = filteredCons.map(function(c) {
       var col = memPatternColor(c.patternCode);
       var bw = Math.max(4, Math.min(100, c.pct || 0));
+      var cName = pickText(c, "name");
+      var cLoc = pickText(c, "location");
+      var cOwn = pickText(c, "owner");
+      var cPat = pickText(c, "patternLabel") || tMemPattern(c.patternCode, c.patternLabel);
+      var cEv = pickText(c, "evidence");
+      var cSug = pickText(c, "suggestion");
       return "<div class='consumer-row'>" +
         "<div class='consumer-main'>" +
         "<div style='display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:5px;'>" +
-        "<span style='color:" + col + ";font-size:12px;font-weight:600;'>" + esc(c.patternLabel) + "</span><span style='color:#3f3f46;'>·</span>" +
-        "<strong style='color:#f4f4f5;font-size:13.5px;'>" + esc(c.name) + "</strong></div>" +
-        "<div class='mono' style='font-size:11.5px;color:#a1a1aa;margin-bottom:6px;'>" + esc(c.location) + " <span style='color:#3f3f46;'>·</span> <span style='color:#71717a;'>归属：" + esc(c.owner) + "</span></div>" +
-        "<div style='font-size:12px;color:#a1a1aa;line-height:1.55;margin-bottom:5px;'>" + esc(c.evidence) + "</div>" +
-        "<div style='font-size:12px;color:#d4d4d8;'><span style='color:#71717a;'>优化建议 · </span>" + esc(c.suggestion) + "</div>" +
+        "<span style='color:" + col + ";font-size:12px;font-weight:600;'>" + esc(cPat) + "</span><span style='color:#3f3f46;'>·</span>" +
+        "<strong style='color:#f4f4f5;font-size:13.5px;'>" + esc(cName) + "</strong></div>" +
+        "<div class='mono' style='font-size:11.5px;color:#a1a1aa;margin-bottom:6px;'>" + esc(cLoc) + " <span style='color:#3f3f46;'>·</span> <span style='color:#71717a;'>" + esc(t("memOwnerPrefix") + cOwn) + "</span></div>" +
+        "<div style='font-size:12px;color:#a1a1aa;line-height:1.55;margin-bottom:5px;'>" + esc(cEv) + "</div>" +
+        "<div style='font-size:12px;color:#d4d4d8;'><span style='color:#71717a;'>" + esc(t("memAdvicePrefix")) + "</span>" + esc(cSug) + "</div>" +
         "</div>" +
         "<div class='consumer-side'>" +
         "<div class='mono' style='font-size:16px;font-weight:600;color:#fafafa;'>" + c.sizeMb.toFixed(1) + " MB</div>" +
-        "<div class='mono' style='font-size:11px;color:#71717a;margin:2px 0 8px;'>占真实内存 " + c.pct.toFixed(1) + "%" + (c.deltaMb > 0 ? " <span style='color:#fb7185;font-weight:600;'>(+" + c.deltaMb.toFixed(1) + " MB)</span>" : "") + "</div>" +
+        "<div class='mono' style='font-size:11px;color:#71717a;margin:2px 0 8px;'>" + esc(t("memShareLabel", { pct: c.pct.toFixed(1) })) + (c.deltaMb > 0 ? " <span style='color:#fb7185;font-weight:600;'>(+" + c.deltaMb.toFixed(1) + " MB)</span>" : "") + "</div>" +
         "<div class='meter'><div class='meter-fill' style='width:" + bw + "%;background:" + col + ";'></div></div>" +
         "</div></div>";
-    }).join("") || "<div class='empty-box'>当前筛选分类下无内存占用项</div>";
+    }).join("") || "<div class='empty-box'>" + esc(t("memNoMatchCons")) + "</div>";
 
     var procRowsHtml = procs.map(function(p) {
       var col = memPatternColor(p.patternCode);
+      var pPat = pickText(p, "patternLabel") || tMemPattern(p.patternCode, p.patternLabel);
       return "<tr>" +
         "<td class='mono'><strong style='color:#f4f4f5;'>[" + esc(p.role) + "] PID " + esc(p.pid) + "</strong><div style='color:#71717a;font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'>" + esc(p.cmdline) + "</div></td>" +
         "<td class='num mono' style='color:#a1a1aa;'>" + p.rssMb.toFixed(1) + " MB</td>" +
@@ -1254,43 +1408,51 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         "<td class='num mono' style='color:#a1a1aa;'>" + p.sharedMb.toFixed(1) + " MB</td>" +
         "<td class='num mono' style='color:" + (p.role === "Worker" && p.cowRatioPct < 28 ? "#fbbf24" : "#d4d4d8") + ";'>" + p.cowRatioPct.toFixed(1) + "%</td>" +
         "<td class='num mono' style='color:" + (p.deltaMb >= 4 ? "#fb7185" : "#a1a1aa") + ";font-weight:600;'>" + (p.deltaMb >= 0 ? "+" : "") + p.deltaMb.toFixed(1) + " MB</td>" +
-        "<td class='num' style='color:" + col + ";font-weight:500;'>" + esc(p.patternLabel) + "</td>" +
+        "<td class='num' style='color:" + col + ";font-weight:500;'>" + esc(pPat) + "</td>" +
         "</tr>";
     }).join("");
 
-    var filterDefs = [["all", "全部"], ["accumulation", "内存堆积"], ["duplicate_definition", "重复定义"], ["transient_spike", "瞬时峰值"], ["other", "原生与常驻"]];
+    var filterDefs = [
+      ["all", t("memFilterAll")],
+      ["accumulation", t("memFilterAccum")],
+      ["duplicate_definition", t("memFilterDup")],
+      ["transient_spike", t("memFilterSpike")],
+      ["other", t("memFilterOther")]
+    ];
     var filterHtml = "<div class='filter-pills'>" + filterDefs.map(function(fd) {
-      return "<button class='filter-pill" + (memoryFilter === fd[0] ? " active" : "") + "' data-mfilter='" + fd[0] + "'>" + fd[1] + "</button>";
+      return "<button class='filter-pill" + (memoryFilter === fd[0] ? " active" : "") + "' data-mfilter='" + fd[0] + "'>" + esc(fd[1]) + "</button>";
     }).join("") + "</div>";
+
+    var dur = Math.round(META.durationSec || 60);
 
     root.innerHTML =
       "<div class='card' style='padding:22px 24px;'>" +
       "<div class='hero-top'>" +
       "<div style='max-width:640px;'>" +
-      "<div class='hero-meta'><span style='color:" + vCol + ";font-weight:600;'>真实内存剖析结论</span><span class='sep'>·</span><span>" + esc(s.dataSource) + "</span></div>" +
-      "<h2 style='margin:0 0 6px;font-size:19px;font-weight:600;color:#fafafa;'>" + esc(s.verdictHeadline) + "</h2>" +
-      "<p class='hero-summary'>" + esc(s.verdictDetail) + "</p></div>" +
+      "<div class='hero-meta'><span style='color:" + vCol + ";font-weight:600;'>" + esc(t("memVerdictBadge")) + "</span><span class='sep'>·</span><span>" + esc(pickText(s, "dataSource")) + "</span></div>" +
+      "<h2 style='margin:0 0 6px;font-size:19px;font-weight:600;color:#fafafa;'>" + esc(pickText(s, "verdictHeadline")) + "</h2>" +
+      "<p class='hero-summary'>" + esc(pickText(s, "verdictDetail")) + "</p></div>" +
       "<div class='kpi-strip' style='grid-template-columns:repeat(5, minmax(86px, auto));'>" +
-      "<div class='kpi-cell'><div class='kpi-label'>真实物理内存 (PSS)</div><div class='kpi-val mono'>" + s.realPssMb.toFixed(1) + " MB</div><div class='kpi-sub level-healthy'>服务实际消耗</div></div>" +
-      "<div class='kpi-cell'><div class='kpi-label'>表观叠加 RSS</div><div class='kpi-val mono' style='color:#d4d4d8;'>" + s.totalRssMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>虚高 +" + s.rssInflationPct.toFixed(1) + "%</div></div>" +
-      "<div class='kpi-cell'><div class='kpi-label'>独占私有 (USS)</div><div class='kpi-val mono'>" + s.totalUssMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>共享省 " + s.sharedCowSavedMb.toFixed(1) + " MB</div></div>" +
-      "<div class='kpi-cell'><div class='kpi-label'>" + esc(META.durationSec) + "s 净变化</div><div class='kpi-val mono " + (s.windowDeltaMb >= 4 ? "level-critical" : "level-healthy") + "'>" + (s.windowDeltaMb >= 0 ? "+" : "") + s.windowDeltaMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>" + (s.growthRateMbPerMin >= 0 ? "+" : "") + s.growthRateMbPerMin.toFixed(1) + " MB/min</div></div>" +
-      "<div class='kpi-cell'><div class='kpi-label'>重复定义冗余</div><div class='kpi-val mono " + (s.duplicateWasteMb >= 20 ? "level-warning" : "") + "'>" + s.duplicateWasteMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>CoW " + s.cowEfficiencyPct.toFixed(1) + "%</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>" + esc(t("memKpiPss")) + "</div><div class='kpi-val mono'>" + s.realPssMb.toFixed(1) + " MB</div><div class='kpi-sub level-healthy'>" + esc(t("memKpiPssSub")) + "</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>" + esc(t("memKpiRss")) + "</div><div class='kpi-val mono' style='color:#d4d4d8;'>" + s.totalRssMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>" + esc(t("memKpiRssSub", { pct: s.rssInflationPct.toFixed(1) })) + "</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>" + esc(t("memKpiUss")) + "</div><div class='kpi-val mono'>" + s.totalUssMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>" + esc(t("memKpiUssSub", { mb: s.sharedCowSavedMb.toFixed(1) })) + "</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>" + esc(t("memKpiDelta", { sec: dur })) + "</div><div class='kpi-val mono " + (s.windowDeltaMb >= 4 ? "level-critical" : "level-healthy") + "'>" + (s.windowDeltaMb >= 0 ? "+" : "") + s.windowDeltaMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>" + (s.growthRateMbPerMin >= 0 ? "+" : "") + s.growthRateMbPerMin.toFixed(1) + " MB/min</div></div>" +
+      "<div class='kpi-cell'><div class='kpi-label'>" + esc(t("memKpiDup")) + "</div><div class='kpi-val mono " + (s.duplicateWasteMb >= 20 ? "level-warning" : "") + "'>" + s.duplicateWasteMb.toFixed(1) + " MB</div><div class='kpi-sub mono'>" + esc(t("memKpiCowRate", { pct: s.cowEfficiencyPct.toFixed(1) })) + "</div></div>" +
       "</div></div></div>" +
 
       "<div class='mem-grid'>" +
-      "<div class='card'><div class='panel-header'><div><span class='panel-title'>" + esc(META.durationSec) + "s 内存变化轨迹（堆积与峰值识别）</span></div>" +
-      "<div class='legend'><span class='legend-item'><span class='swatch' style='background:#10b981'></span>真实 PSS</span><span class='legend-item'><span class='swatch' style='background:#f43f5e'></span>私有 USS</span><span class='legend-item'><span class='swatch' style='background:#71717a'></span>表观 RSS</span></div></div>" +
+      "<div class='card'><div class='panel-header'><div><span class='panel-title'>" + esc(t("memTrendTitle", { sec: dur })) + "</span></div>" +
+      "<div class='legend'><span class='legend-item'><span class='swatch' style='background:#10b981'></span>" + esc(t("memTrendPss")) + "</span><span class='legend-item'><span class='swatch' style='background:#f43f5e'></span>" + esc(t("memTrendUss")) + "</span><span class='legend-item'><span class='swatch' style='background:#71717a'></span>" + esc(t("memTrendRss")) + "</span></div></div>" +
       "<div style='padding:16px;background:#0a0a0d;'>" + chartHtml + "</div></div>" +
-      "<div class='card'><div class='panel-header'><div><span class='panel-title'>真实内存构成拆解</span></div></div>" +
+      "<div class='card'><div class='panel-header'><div><span class='panel-title'>" + esc(t("memCompTitle")) + "</span></div></div>" +
       "<div style='padding:18px 20px;'>" + stackBarHtml + catRowsHtml + "</div></div>" +
       "</div>" +
 
-      "<div class='card'><div class='panel-header'><div><span class='panel-title'>是什么在占用内存？（重复定义 vs 内存堆积 vs 原生库与缓冲）</span></div>" + filterHtml + "</div>" +
+      "<div class='card'><div class='panel-header'><div><span class='panel-title'>" + esc(t("memConsTitle")) + "</span></div>" + filterHtml + "</div>" +
       "<div>" + consHtml + "</div></div>" +
 
-      "<div class='card'><div class='panel-header'><div><span class='panel-title'>进程树真实内存拆解矩阵（Master → Worker）</span><span class='panel-sub'>PSS 为真实物理消耗，CoW 共享率越低说明重复加载越多</span></div></div>" +
-      "<div style='overflow-x:auto;'><table><thead><tr><th>进程与角色</th><th class='num'>表观 RSS</th><th class='num'>真实 PSS</th><th class='num'>私有 USS</th><th class='num'>共享页</th><th class='num'>CoW 共享率</th><th class='num'>窗口变化</th><th class='num'>占用形态诊断</th></tr></thead><tbody>" +
+      "<div class='card'><div class='panel-header'><div><span class='panel-title'>" + esc(t("memMatrixTitle")) + "</span><span class='panel-sub'>" + esc(t("memMatrixSub")) + "</span></div></div>" +
+      "<div style='overflow-x:auto;'><table><thead><tr><th>" + esc(t("colProcRole")) + "</th><th class='num'>" + esc(t("colApparentRss")) + "</th><th class='num'>" + esc(t("colTruePss")) + "</th><th class='num'>" + esc(t("colPrivateUss")) + "</th><th class='num'>" + esc(t("colSharedPages")) + "</th><th class='num'>" + esc(t("colCowRatio")) + "</th><th class='num'>" + esc(t("colWindowDelta")) + "</th><th class='num'>" + esc(t("colMemPattern")) + "</th></tr></thead><tbody>" +
       procRowsHtml + "</tbody></table></div></div>";
 
     root.querySelectorAll("[data-mfilter]").forEach(function(btn) {
@@ -1302,19 +1464,33 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
   }
 
   function switchTab(name) {
+    activeTab = name;
     var map = { replay: ["tabReplay", "viewReplay"], memory: ["tabMemory", "viewMemory"], flame: ["tabFlame", "viewFlame"] };
     Object.keys(map).forEach(function(k) {
       var active = k === name;
-      var t = document.getElementById(map[k][0]);
-      var v = document.getElementById(map[k][1]);
-      if (t) { t.classList.toggle("active", active); t.setAttribute("aria-selected", String(active)); }
-      if (v) v.classList.toggle("hidden", !active);
+      var tabEl = document.getElementById(map[k][0]);
+      var viewEl = document.getElementById(map[k][1]);
+      if (tabEl) { tabEl.classList.toggle("active", active); tabEl.setAttribute("aria-selected", String(active)); }
+      if (viewEl) viewEl.classList.toggle("hidden", !active);
     });
     if (name === "replay") drawSwimlane();
     else if (name === "memory") renderMemoryView();
     else if (name === "flame") renderFlamegraph();
   }
 
+  function toggleLanguage() {
+    lang = lang === "en" ? "zh" : "en";
+    try { localStorage.setItem("pyxray_lang", lang); } catch (e) {}
+    applyStaticI18n();
+    renderHeroAndDiag();
+    drawSwimlane();
+    renderTopology();
+    renderTree();
+    if (activeTab === "memory") renderMemoryView();
+    if (activeTab === "flame") renderFlamegraph();
+  }
+
+  document.getElementById("btnLang").addEventListener("click", toggleLanguage);
   document.getElementById("tabReplay").addEventListener("click", function() { switchTab("replay"); });
   document.getElementById("tabMemory").addEventListener("click", function() { switchTab("memory"); });
   document.getElementById("tabFlame").addEventListener("click", function() { switchTab("flame"); });
@@ -1356,7 +1532,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         tooltip.style.top = Math.min(window.innerHeight - 110, e.clientY + 14) + "px";
         tooltip.innerHTML =
           "<div class='mono' style='display:flex;justify-content:space-between;gap:12px;font-weight:600;margin-bottom:4px;'><span>#" + esc(th.pid) + " · " + esc(th.name) + "</span><span style='color:#a1a1aa;'>T+" + fmtSec(SNAPSHOTS[idx].t) + "</span></div>" +
-          "<div style='color:#d4d4d8;margin-bottom:3px;'>状态：" + esc(STATE_LABELS[entry[0]] || "未知") + "</div>" +
+          "<div style='color:#d4d4d8;margin-bottom:3px;'>" + esc(tState(entry[0])) + "</div>" +
           (topF ? "<div class='mono' style='font-size:11px;color:#a1a1aa;'>" + esc(topF.func) + "()  " + esc(topF.file) + ":" + esc(topF.line) + "</div>" : "");
         return;
       }
@@ -1372,6 +1548,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
   });
   window.addEventListener("resize", drawSwimlane);
 
+  applyStaticI18n();
   renderHeroAndDiag();
   drawSwimlane();
   renderTopology();
