@@ -46,6 +46,60 @@ export function decodeFrame(payload: PyXrayReportPayload, frameId: number): Deco
   };
 }
 
+/** True for redundant Python stdlib, pip package, framework wrapper, or idle frames. */
+export function isSystemOrPipFrame(frame: DecodedFrame): boolean {
+  if (frame.category === 0) return false;
+  if (frame.category === 2 || frame.category === 3 || frame.category === 4) return false;
+  return true;
+}
+
+/** Pick the most informative frame for a developer: user's own business code first, then direct IO/Lock cause, then raw top frame. */
+export function pickPrimaryUserFrame(frames: DecodedFrame[]): DecodedFrame | null {
+  for (const f of frames) {
+    if (f.category === 0) return f;
+  }
+  for (const f of frames) {
+    if (f.category === 4 || f.category === 2 || f.category === 3) return f;
+  }
+  return frames[0] ?? null;
+}
+
+/**
+ * Given a caller -> callee frame sequence, prioritize user business code and at most
+ * the innermost direct blocking/IO/Lock leaf, collapsing redundant Python/pip/framework frames.
+ */
+export function filterAppFocusedChain(
+  callerToCallee: DecodedFrame[],
+  includeSystemLibs: boolean
+): { frames: DecodedFrame[]; hiddenLibCount: number } {
+  if (includeSystemLibs || callerToCallee.length === 0) {
+    return { frames: callerToCallee, hiddenLibCount: 0 };
+  }
+  const bizFrames = callerToCallee.filter((f) => f.category === 0);
+  // Innermost direct blocking / IO / lock leaf (closest to actual stall point)
+  let causeLeaf: DecodedFrame | null = null;
+  for (let i = callerToCallee.length - 1; i >= 0; i--) {
+    const c = callerToCallee[i].category;
+    if (c === 4 || c === 2 || c === 3) {
+      causeLeaf = callerToCallee[i];
+      break;
+    }
+  }
+
+  let kept: DecodedFrame[];
+  if (bizFrames.length > 0) {
+    kept = causeLeaf ? [...bizFrames, causeLeaf] : bizFrames;
+  } else if (causeLeaf) {
+    kept = [causeLeaf];
+  } else {
+    kept = callerToCallee.slice(-1);
+  }
+  return {
+    frames: kept,
+    hiddenLibCount: Math.max(0, callerToCallee.length - kept.length),
+  };
+}
+
 export function getSwimlaneCellColor(stateCode: number, dominantCategory: number): string {
   if (stateCode === 2 || stateCode === 4 || stateCode === 5) {
     return '#F43F5E';
@@ -182,7 +236,8 @@ interface InternalFlameNode {
 export function buildFlamegraphCells(
   payload: PyXrayReportPayload,
   rootFilter = '',
-  lang: Lang = 'en'
+  lang: Lang = 'en',
+  hideSystemLibs = true
 ): { cells: FlameCell[]; maxDepth: number; totalSamples: number } {
   const root: InternalFlameNode = {
     name: t(lang, 'rootCellTitle', { sec: payload.meta.durationSec }),
@@ -200,7 +255,11 @@ export function buildFlamegraphCells(
     for (const entry of Object.values(snap.th)) {
       const [stateCode, frameIds] = entry;
       if (stateCode === 3 || frameIds.length === 0) continue;
-      const ordered = [...frameIds].reverse().map((fid) => decodeFrame(payload, fid));
+      const rawOrdered = [...frameIds].reverse().map((fid) => decodeFrame(payload, fid));
+      const ordered = hideSystemLibs
+        ? filterAppFocusedChain(rawOrdered, false).frames
+        : rawOrdered;
+      if (ordered.length === 0) continue;
       if (filterLow) {
         const hit = ordered.some(
           (f) =>

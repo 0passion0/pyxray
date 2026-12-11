@@ -1,6 +1,6 @@
 import type { DecodedFrame, PyXrayReportPayload } from '../types/pyxray';
 import { type Lang, pickText, t, tLoopLabel, tMemPattern, tStateLabel, tSubTag } from './i18n';
-import { decodeFrame } from './replayEngine';
+import { decodeFrame, filterAppFocusedChain, pickPrimaryUserFrame } from './replayEngine';
 
 export interface TopologyStackStep {
   frame: DecodedFrame;
@@ -23,6 +23,7 @@ export interface TopologyThreadNode {
   topFunc: string;
   topLocation: string;
   chain: TopologyStackStep[];
+  hiddenLibFrames: number;
   totalFrames: number;
   allFrames: DecodedFrame[];
 }
@@ -106,7 +107,8 @@ export function describeThreadActivity(
 export function buildTopologyModel(
   payload: PyXrayReportPayload,
   snapshotIndex: number,
-  lang: Lang = 'en'
+  lang: Lang = 'en',
+  showSystemLibs: boolean = false
 ): TopologyModel {
   const snap = payload.snapshots[snapshotIndex];
   const prevSnap = snapshotIndex > 0 ? payload.snapshots[snapshotIndex - 1] : null;
@@ -148,31 +150,32 @@ export function buildTopologyModel(
         const isLooping = state === 3 || state === 4 || state === 5 || state === 2 || sameTopAsPrev;
         const loopLabel = tLoopLabel(lang, state);
 
-        // Build top-down call chain (caller -> callee) up to 4 most meaningful nodes for the graph
+        // Build top-down call chain (caller -> callee): prioritize user business code + direct cause leaf,
+        // collapsing redundant Python system/pip/framework boilerplate unless showSystemLibs is enabled.
         const callerToCallee = decoded.slice().reverse();
-        const meaningful =
-          state === 3
-            ? callerToCallee.slice(-1)
-            : callerToCallee.filter((f, idx, arr) => {
-                // Keep entry framework, all business, IO, lock, and innermost leaf
-                return (
-                  f.category === 0 ||
-                  f.category === 2 ||
-                  f.category === 3 ||
-                  f.category === 4 ||
-                  idx === arr.length - 1 ||
-                  (idx === 0 && f.category === 1)
-                );
-              });
-        const compactChain = (meaningful.length > 0 ? meaningful : callerToCallee).slice(-4);
-        const chain: TopologyStackStep[] = compactChain.map((frame, i) => ({
+        let selectedFrames: DecodedFrame[];
+        let hiddenLibFrames = 0;
+
+        if (state === 3) {
+          selectedFrames = callerToCallee.slice(-1);
+          hiddenLibFrames = Math.max(0, callerToCallee.length - selectedFrames.length);
+        } else if (showSystemLibs) {
+          selectedFrames = callerToCallee.slice(-6);
+          hiddenLibFrames = Math.max(0, callerToCallee.length - selectedFrames.length);
+        } else {
+          const filtered = filterAppFocusedChain(callerToCallee, false);
+          selectedFrames = filtered.frames.slice(-4);
+          hiddenLibFrames = Math.max(0, callerToCallee.length - selectedFrames.length);
+        }
+
+        const chain: TopologyStackStep[] = selectedFrames.map((frame, i) => ({
           frame,
           depth: i,
           changed: !!prevSnap && !prevIds.has(frame.id),
         }));
 
-        const top = decoded[0];
-        const shortFile = top ? top.file.split('/').slice(-2).join('/') : '';
+        const primary = pickPrimaryUserFrame(decoded);
+        const shortFile = primary ? primary.file.split('/').slice(-2).join('/') : '';
 
         return {
           key: th.key,
@@ -186,9 +189,10 @@ export function buildTopologyModel(
           whatDoing: describeThreadActivity(state, decoded, lang),
           isLooping,
           loopLabel,
-          topFunc: top ? `${top.func}()` : t(lang, 'idleShort'),
-          topLocation: top ? `${shortFile}:${top.line}` : '',
+          topFunc: primary ? `${primary.func}()` : t(lang, 'idleShort'),
+          topLocation: primary ? `${shortFile}:${primary.line}` : '',
           chain,
+          hiddenLibFrames,
           totalFrames: decoded.length,
           allFrames: decoded,
         };

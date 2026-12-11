@@ -8,6 +8,8 @@ import {
   type FilteredThreadView,
   filterProcessTree,
   formatSec,
+  isSystemOrPipFrame,
+  pickPrimaryUserFrame,
 } from '../utils/replayEngine';
 
 interface ProcessStackTreeProps {
@@ -108,12 +110,20 @@ export function ProcessStackTree({
 
   const renderStackList = (thView: FilteredThreadView) => {
     const isExpanded = !!expandedStdlib[thView.thread.key];
+    const hasBizOrCause = thView.frames.some(
+      (f) => f.category === 0 || f.category === 2 || f.category === 3 || f.category === 4
+    );
     const visibleFrames = [];
     let collapsedCount = 0;
 
     for (let idx = 0; idx < thView.frames.length; idx++) {
       const fr = thView.frames[idx];
-      const isLowLevel = !businessOnly && (fr.category === 5 || fr.category === 6) && idx > 0;
+      // By default collapse redundant Python stdlib, pip, framework wrappers, and idle frames
+      // whenever the stack contains user application code or direct blocking causes.
+      const isLowLevel =
+        !businessOnly &&
+        isSystemOrPipFrame(fr) &&
+        (hasBizOrCause || idx > 0);
       if (isLowLevel && !isExpanded) {
         collapsedCount += 1;
         continue;
@@ -183,12 +193,12 @@ export function ProcessStackTree({
             {isExpanded ? (
               <>
                 <ChevronDown className="w-3.5 h-3.5" />
-                {t('collapseStd')}
+                {t('collapseLibFrames')}
               </>
             ) : (
               <>
                 <ChevronRight className="w-3.5 h-3.5" />
-                {t('expandStd', { n: collapsedCount })}
+                {t('expandLibFrames', { n: collapsedCount })}
               </>
             )}
           </button>
@@ -302,7 +312,8 @@ export function ProcessStackTree({
                 <div className="space-y-1">
                   {procView.threads.map((thView) => {
                     const isFocused = focusedPair?.thread.thread.key === thView.thread.key;
-                    const topFn = thView.frames[0]?.func;
+                    const primaryFrame = pickPrimaryUserFrame(thView.frames);
+                    const topFn = primaryFrame?.func;
                     return (
                       <button
                         key={thView.thread.key}

@@ -11,6 +11,7 @@ import time
 import tty
 from typing import Optional
 
+from pyxray.analyzer.classifier import pick_primary_frame
 from pyxray.models import THREAD_STATE_LABELS, Snapshot, ThreadState
 from pyxray.report.generator import generate_html_report
 from pyxray.sampler.engine import SamplingEngine
@@ -46,7 +47,8 @@ def _format_plain_snapshot(
         p_threads = [t for t in snap.threads.values() if t.pid == pid]
         for th in sorted(p_threads, key=lambda x: (0 if x.is_main else 1, x.tid)):
             st_lbl = THREAD_STATE_LABELS.get(int(th.state), "未知")
-            top = f"{th.frames[0].function} ({th.frames[0].filename}:{th.frames[0].line})" if th.frames else "<idle>"
+            primary = pick_primary_frame(th.frames)
+            top = f"{primary.function} ({primary.filename}:{primary.line})" if primary else "<idle>"
             lines.append(f"  ├─ {th.name} (TID {th.tid}) [{st_lbl}] -> {top}")
     if status_msg:
         lines.append("-" * 96)
@@ -81,7 +83,8 @@ def _render_rich_tree(engine: SamplingEngine, snap: Snapshot, status_msg: str):
                 else "dim"
             )
             st_lbl = THREAD_STATE_LABELS.get(int(th.state), "未知")
-            top = f"{th.frames[0].function} ({th.frames[0].filename}:{th.frames[0].line})" if th.frames else "<idle>"
+            primary = pick_primary_frame(th.frames)
+            top = f"{primary.function} ({primary.filename}:{primary.line})" if primary else "<idle>"
             p_node.add(f"[{color}]{th.name}[/{color}] [{color}][{st_lbl}][/{color}] -> {top}")
 
     subtitle = status_msg or f"[e] 一键导出最近 {engine.ring_buffer.window_sec:.0f}s HTML 报告  |  [q] 退出"

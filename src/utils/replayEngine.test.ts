@@ -4,9 +4,11 @@ import type { PyXrayReportPayload } from '../types/pyxray';
 import {
   buildFlamegraphCells,
   decodeFrame,
+  filterAppFocusedChain,
   filterProcessTree,
   getChangedFrameIds,
   getSwimlaneCellColor,
+  pickPrimaryUserFrame,
 } from './replayEngine';
 import { buildTopologyModel, describeThreadActivity } from './topologyLayout';
 
@@ -171,3 +173,32 @@ test('buildTopologyModel narrates live thread activity and vertical call chains 
   const idleZh = describeThreadActivity(3, [decodeFrame(samplePayload, 2)], 'zh');
   assert.match(idleZh, /空闲/);
 });
+
+test('filterAppFocusedChain and pickPrimaryUserFrame prioritize user code and hide Python/pip/framework boilerplate', () => {
+  const stack = [
+    { id: 1, file: '/usr/lib/python3.11/asyncio/base_events.py', func: '_run_once', line: 1922, category: 1, subTag: 'Asyncio' },
+    { id: 2, file: 'site-packages/uvicorn/protocols/http/h11_impl.py', func: 'run_asgi', line: 408, category: 1, subTag: 'Uvicorn' },
+    { id: 3, file: 'site-packages/fastapi/routing.py', func: 'run_endpoint_function', line: 191, category: 1, subTag: 'FastAPI' },
+    { id: 4, file: 'app/api/orders.py', func: 'sync_block_erp_lookup', line: 87, category: 0, subTag: '业务代码' },
+    { id: 5, file: 'site-packages/requests/sessions.py', func: 'send', line: 703, category: 3, subTag: '网络/HTTP IO' },
+    { id: 6, file: 'site-packages/urllib3/connectionpool.py', func: 'urlopen', line: 789, category: 3, subTag: '网络/HTTP IO' },
+  ];
+
+  // Primary frame from top-of-stack (callee->caller order) prefers user's own business code
+  const primary = pickPrimaryUserFrame([...stack].reverse());
+  assert.equal(primary?.func, 'sync_block_erp_lookup');
+
+  // App-focused chain keeps user code + single innermost blocking leaf, hiding 4 redundant lib/framework frames
+  const filtered = filterAppFocusedChain(stack, false);
+  assert.deepEqual(
+    filtered.frames.map((f) => f.func),
+    ['sync_block_erp_lookup', 'urlopen']
+  );
+  assert.equal(filtered.hiddenLibCount, 4);
+
+  // Full mode keeps all frames
+  const full = filterAppFocusedChain(stack, true);
+  assert.equal(full.frames.length, 6);
+  assert.equal(full.hiddenLibCount, 0);
+});
+

@@ -380,14 +380,30 @@ def analyze_snapshots(
                 )
             )
 
-    # Build Top Hotspots list
+    # Build Top Hotspots list: prioritize user business code first, then direct DB/Net/Lock causes,
+    # keeping framework/stdlib frames at the bottom (and excluding pure stdlib/pip clutter when app hotspots exist).
     denom = max(1, total_active_thread_samples)
     hotspots: List[HotspotItem] = []
-    # Prioritize inclusive business/IO/lock hotspots sorted by inclusive samples
+
+    def _hotspot_tier(cat_int: int) -> int:
+        if cat_int == int(FrameCategory.BUSINESS):
+            return 0
+        if cat_int in (int(FrameCategory.LOCK), int(FrameCategory.DB_IO), int(FrameCategory.NET_IO)):
+            return 1
+        if cat_int == int(FrameCategory.FRAMEWORK):
+            return 2
+        return 3
+
+    has_app_or_cause = any(
+        _hotspot_tier(k[3]) <= 1 for k in incl_frame_counts.keys()
+    )
+    filtered_items = [
+        kv for kv in incl_frame_counts.items()
+        if not has_app_or_cause or kv[0][3] != int(FrameCategory.STDLIB_THIRDPARTY)
+    ]
     ranked = sorted(
-        incl_frame_counts.items(),
-        key=lambda kv: (kv[1], 1 if kv[0][3] == int(FrameCategory.BUSINESS) else 0),
-        reverse=True,
+        filtered_items,
+        key=lambda kv: (_hotspot_tier(kv[0][3]), -kv[1]),
     )
     for idx, ((fname, func, line, cat_int, sub_tag), incl_cnt) in enumerate(ranked[:15]):
         self_cnt = self_frame_counts.get((fname, func, line, cat_int, sub_tag), 0)

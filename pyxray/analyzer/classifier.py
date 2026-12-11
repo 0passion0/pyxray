@@ -109,11 +109,52 @@ _FRAMEWORK_MAP: List[Tuple[str, str]] = [
 _STDLIB_HINTS = (
     "/usr/lib/python",
     "/usr/local/lib/python",
+    "/usr/lib/",
+    "/usr/local/lib/",
+    "lib/python",
     "site-packages/",
     "dist-packages/",
+    ".venv/",
+    "/venv/",
+    "virtualenv/",
+    "conda/",
+    "pyenv/",
     "<frozen ",
-    "lib/python3.",
+    "<string>",
+    "importlib",
+    "runpy.py",
+    "threading.py",
+    "multiprocessing/",
+    "concurrent/futures/",
+    "logging/",
+    "json/",
+    "encodings/",
+    "functools.py",
+    "typing.py",
+    "abc.py",
+    "posixpath.py",
+    "genericpath.py",
 )
+
+
+def is_redundant_system_frame(frame: StackFrame) -> bool:
+    """Return True if frame is Python stdlib, pip package, framework wrapper, or idle boilerplate."""
+    return frame.category in (
+        FrameCategory.FRAMEWORK,
+        FrameCategory.STDLIB_THIRDPARTY,
+        FrameCategory.IDLE,
+    )
+
+
+def pick_primary_frame(frames: List[StackFrame]) -> StackFrame | None:
+    """Prioritize user business code first, then direct IO/lock cause, then top frame."""
+    for f in frames:
+        if f.category == FrameCategory.BUSINESS:
+            return f
+    for f in frames:
+        if f.category in (FrameCategory.LOCK, FrameCategory.DB_IO, FrameCategory.NET_IO):
+            return f
+    return frames[0] if frames else None
 
 
 def classify_frame(filename: str, function: str, line: int, module: str = "") -> StackFrame:

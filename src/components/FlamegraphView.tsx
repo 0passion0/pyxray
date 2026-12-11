@@ -13,10 +13,26 @@ interface FlamegraphViewProps {
 export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewProps) {
   const { lang, t } = useI18n();
   const [rootFilter, setRootFilter] = useState('');
+  const [hideSystemLibs, setHideSystemLibs] = useState(true);
+
   const { cells, maxDepth, totalSamples } = useMemo(
-    () => buildFlamegraphCells(payload, rootFilter, lang),
-    [payload, rootFilter, lang]
+    () => buildFlamegraphCells(payload, rootFilter, lang, hideSystemLibs),
+    [payload, rootFilter, lang, hideSystemLibs]
   );
+
+  const visibleHotspots = useMemo(() => {
+    const all = payload.diagnostics.hotspots;
+    if (!hideSystemLibs) return all;
+    const isLibCategory = (cat: string) =>
+      cat === 'Framework' ||
+      cat === '框架处理' ||
+      cat === 'Stdlib / 3rd-Party' ||
+      cat === '标准库/第三方库' ||
+      cat === 'Idle Wait' ||
+      cat === '空闲等待';
+    const appFocused = all.filter((h) => !isLibCategory(h.category));
+    return appFocused.length > 0 ? appFocused : all;
+  }, [payload.diagnostics.hotspots, hideSystemLibs]);
 
   const svgW = 1140;
   const rowH = 28;
@@ -35,16 +51,27 @@ export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewPro
               {rootFilter ? t('flameFocused', { fn: rootFilter }) : ''}
             </p>
           </div>
-          {rootFilter && (
-            <button
-              type="button"
-              onClick={() => setRootFilter('')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181B] hover:bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              {t('flameResetZoom')}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-1.5 text-xs text-zinc-300 hover:text-zinc-100 cursor-pointer select-none whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={hideSystemLibs}
+                onChange={(e) => setHideSystemLibs(e.target.checked)}
+                className="rounded border-zinc-700 bg-zinc-900 accent-zinc-100 cursor-pointer"
+              />
+              {t('flameAppOnly')}
+            </label>
+            {rootFilter && (
+              <button
+                type="button"
+                onClick={() => setRootFilter('')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#18181B] hover:bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {t('flameResetZoom')}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="overflow-x-auto bg-[#0A0A0D] p-4">
@@ -115,10 +142,24 @@ export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewPro
       </section>
 
       <section className="surface-card rounded-xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-white/[0.06]">
-          <h2 className="text-sm font-semibold text-zinc-100">
-            {t('hotspotsTitle')}
-          </h2>
+        <div className="px-5 py-3.5 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-100">
+              {t('hotspotsTitle')}
+            </h2>
+            {hideSystemLibs && (
+              <p className="text-xs text-zinc-500 mt-0.5">{t('hotspotsAppFocused')}</p>
+            )}
+          </div>
+          <label className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer select-none whitespace-nowrap">
+            <input
+              type="checkbox"
+              checked={!hideSystemLibs}
+              onChange={(e) => setHideSystemLibs(!e.target.checked)}
+              className="rounded border-zinc-700 bg-zinc-900 accent-zinc-100 cursor-pointer"
+            />
+            {t('hotspotsShowLibs')}
+          </label>
         </div>
 
         <div className="overflow-x-auto">
@@ -134,14 +175,14 @@ export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewPro
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05]">
-              {payload.diagnostics.hotspots.length === 0 ? (
+              {visibleHotspots.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-zinc-500">
-                    {t('noHotspots')}
+                    {hideSystemLibs ? t('hotspotsEmptyApp') : t('noHotspots')}
                   </td>
                 </tr>
               ) : (
-                payload.diagnostics.hotspots.map((h) => (
+                visibleHotspots.map((h) => (
                   <tr key={`${h.file}:${h.func}:${h.line}`} className="hover:bg-white/[0.02] transition-colors">
                     <td className="py-3 pl-5 pr-4 font-mono">
                       <div className="font-semibold text-zinc-100">{h.func}()</div>

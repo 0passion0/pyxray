@@ -233,6 +233,62 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
   .filter-pills { display: inline-flex; background: var(--bg); border: 1px solid var(--border); padding: 2px; border-radius: 7px; gap: 2px; }
   .filter-pill { border: 0; background: transparent; color: var(--text-2); padding: 4px 10px; border-radius: 5px; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
   .filter-pill.active { background: #27272a; color: #fafafa; font-weight: 500; }
+
+  .topo-card.fullscreen {
+    position: fixed; inset: 0; z-index: 80; border-radius: 0; border: 0;
+    display: flex; flex-direction: column; background: #09090b;
+  }
+  .topo-subbar {
+    padding: 8px 20px; background: #0d0d10; border-bottom: 1px solid var(--border-soft);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: 11.5px;
+  }
+  .topo-select {
+    background: #0b0b0e; border: 1px solid var(--border); color: #d4d4d8;
+    border-radius: 7px; padding: 5px 10px; font-size: 11.5px; font-family: var(--mono); cursor: pointer;
+  }
+  .topo-select:focus { outline: none; border-color: rgba(255,255,255,0.28); }
+  .topo-stage {
+    position: relative; height: 560px; overflow: hidden; user-select: none; touch-action: none;
+    background-color: #07070a;
+    background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.065) 1px, transparent 0);
+    background-size: 24px 24px; cursor: grab;
+  }
+  .topo-card.fullscreen .topo-stage { flex: 1; height: auto; min-height: 0; }
+  .topo-stage.panning { cursor: grabbing; }
+  .topo-stage::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 70% 45% at 50% 0%, rgba(255,255,255,0.028), transparent 70%);
+  }
+  .topo-hint {
+    position: absolute; top: 12px; left: 14px; pointer-events: none; z-index: 5;
+    font-size: 11px; color: #71717a; background: rgba(11,11,14,0.82); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.07); border-radius: 6px; padding: 4px 10px;
+  }
+  .topo-hover {
+    position: absolute; top: 12px; right: 14px; pointer-events: none; z-index: 6; display: none;
+    max-width: 340px; background: rgba(17,17,20,0.95); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 10px 12px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+  }
+  .topo-dock {
+    position: absolute; bottom: 14px; left: 14px; z-index: 6;
+    display: inline-flex; align-items: center; gap: 3px; padding: 4px;
+    background: rgba(17,17,20,0.92); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 9px; box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+  }
+  .topo-hud-btn {
+    border: 0; background: transparent; color: #d4d4d8; height: 30px; min-width: 30px; padding: 0 9px;
+    border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    display: inline-flex; align-items: center; justify-content: center; transition: background 120ms, color 120ms;
+  }
+  .topo-hud-btn:hover { background: rgba(255,255,255,0.09); color: #ffffff; }
+  .topo-dock-sep { width: 1px; height: 16px; background: rgba(255,255,255,0.1); margin: 0 3px; }
+  .topo-minimap {
+    position: absolute; bottom: 14px; right: 14px; z-index: 6; padding: 6px;
+    background: rgba(11,11,15,0.92); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 9px; box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+  }
+  @media (max-width: 640px) { .topo-minimap { display: none; } }
 </style>
 </head>
 <body>
@@ -288,21 +344,49 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
       </div>
     </div>
 
-    <div class="card" id="topologyCard">
+    <div class="card topo-card" id="topologyCard">
       <div class="panel-header">
         <div>
           <span class="panel-title" id="lblTopoTitle">Concurrent Process · Thread · Call-Stack Live Topology</span>
           <span class="panel-sub mono" id="topoMetaLabel"></span>
         </div>
-        <div class="legend">
-          <span class="legend-item"><span class="swatch" style="background:#10b981;border-radius:999px;"></span><span id="legTopoBiz">CPU / Business</span></span>
-          <span class="legend-item"><span class="swatch" style="background:#f59e0b;border-radius:999px;"></span><span id="legTopoIo">DB / Net IO</span></span>
-          <span class="legend-item"><span class="swatch" style="background:#f43f5e;border-radius:999px;"></span><span id="legTopoBlock">Blocked / Lock / Stuck</span></span>
-          <span class="legend-item"><span class="swatch" style="background:#52525b;border-radius:999px;"></span><span id="legTopoIdle">Idle Wait ↻</span></span>
-          <label class="checkbox-label" style="margin-left:6px;"><input id="chkTopoIdle" type="checkbox" checked /> <span id="lblTopoIdle">Show idle threads</span></label>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+          <div class="filter-pills" id="topoFilterGroup">
+            <button type="button" class="filter-pill active" data-tfilter="all" id="btnTopoFilterAll">All Processes</button>
+            <button type="button" class="filter-pill" data-tfilter="active" id="btnTopoFilterActive">Active Only</button>
+            <button type="button" class="filter-pill" data-tfilter="alerts" id="btnTopoFilterAlerts">Alerts Only</button>
+          </div>
+          <select id="topoProcSelect" class="topo-select" aria-label="Jump to process"></select>
+          <button type="button" id="btnTopoFullscreen" class="btn" aria-label="Expand fullscreen">Expand fullscreen</button>
         </div>
       </div>
-      <div style="overflow-x:auto;background:#0a0a0d;" id="topologyWrap"></div>
+      <div class="topo-subbar">
+        <div class="legend" style="gap:14px;">
+          <span class="legend-item"><span class="swatch" style="background:#10b981;border-radius:999px;width:8px;height:8px;"></span><span id="legTopoBiz">CPU / Business</span></span>
+          <span class="legend-item"><span class="swatch" style="background:#f59e0b;border-radius:999px;width:8px;height:8px;"></span><span id="legTopoIo">DB / Net IO</span></span>
+          <span class="legend-item"><span class="swatch" style="background:#f43f5e;border-radius:999px;width:8px;height:8px;"></span><span id="legTopoBlock">Blocked / Lock / Stuck</span></span>
+          <span class="legend-item"><span class="swatch" style="background:#52525b;border-radius:999px;width:8px;height:8px;"></span><span id="legTopoIdle">Idle Wait ↻</span></span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;">
+          <label class="checkbox-label"><input id="chkTopoIdle" type="checkbox" checked /> <span id="lblTopoIdle">Show idle threads</span></label>
+          <label class="checkbox-label"><input id="chkTopoCompact" type="checkbox" /> <span id="lblTopoCompact">Compact stacks</span></label>
+          <label class="checkbox-label"><input id="chkTopoLibs" type="checkbox" /> <span id="lblTopoLibs">Show Python / pip libs</span></label>
+        </div>
+      </div>
+      <div class="topo-stage" id="topologyViewport">
+        <div id="topologyWrap" style="width:100%;height:100%;"></div>
+        <div class="topo-hint" id="topoHint">Drag to pan · Scroll to zoom · Click node to inspect</div>
+        <div class="topo-hover" id="topoHover"></div>
+        <div class="topo-dock" data-topo-hud="1">
+          <button type="button" class="topo-hud-btn mono" id="btnTopoZoomOut" aria-label="Zoom out">−</button>
+          <button type="button" class="topo-hud-btn mono" id="btnTopoZoomReset" aria-label="Reset to 100%" style="min-width:50px;">100%</button>
+          <button type="button" class="topo-hud-btn mono" id="btnTopoZoomIn" aria-label="Zoom in">+</button>
+          <span class="topo-dock-sep" aria-hidden="true"></span>
+          <button type="button" class="topo-hud-btn" id="btnTopoFit" aria-label="Fit to view">Fit to view</button>
+          <button type="button" class="topo-hud-btn" id="btnTopoFocus" aria-label="Focus active node">Focus active</button>
+        </div>
+        <div class="topo-minimap" id="topoMinimapWrap" data-topo-hud="1"></div>
+      </div>
       <div id="topologyFoot" style="padding:12px 20px;background:#0d0d10;border-top:1px solid var(--border-soft);font-size:12px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;"></div>
     </div>
 
@@ -331,14 +415,21 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
           <span class="panel-title" id="lblFlameTitle">60s Aggregated Call-Stack Flamegraph</span>
           <span class="panel-sub" id="flameSubtitle">Click any frame block to focus zoom</span>
         </div>
-        <button id="btnResetFlame" class="btn">Reset Zoom</button>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;">
+          <label class="checkbox-label"><input id="chkFlameAppOnly" type="checkbox" checked /> <span id="lblFlameAppOnly">Prioritize app code (hide Python / pip)</span></label>
+          <button id="btnResetFlame" class="btn">Reset Zoom</button>
+        </div>
       </div>
       <div class="flame-container" id="flameGraph"></div>
     </div>
 
     <div class="card">
       <div class="panel-header">
-        <h3 class="panel-title" id="lblHotspotsTitle">Top Time-Consuming Hotspots (Window Summary)</h3>
+        <div>
+          <h3 class="panel-title" id="lblHotspotsTitle">Top Time-Consuming Hotspots (Window Summary)</h3>
+          <span class="panel-sub" id="lblHotspotsSub" style="margin-left:0;display:block;margin-top:2px;">Showing your application code &amp; direct blocking causes first</span>
+        </div>
+        <label class="checkbox-label"><input id="chkHotspotsShowLibs" type="checkbox" /> <span id="lblHotspotsShowLibs">Include Python / pip frames</span></label>
       </div>
       <div style="overflow-x:auto;">
         <table>
@@ -468,6 +559,34 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     return { id: fid, file: STRINGS[f[0]] || "", func: STRINGS[f[1]] || "", line: f[2] || 0, cat: f[3] != null ? f[3] : 5, subTag: STRINGS[f[4]] || "" };
   }
 
+  function isSystemOrPipFrame(fr) {
+    if (!fr) return true;
+    return fr.cat !== 0 && fr.cat !== 2 && fr.cat !== 3 && fr.cat !== 4;
+  }
+
+  function pickPrimaryUserFrame(frames) {
+    for (var i = 0; i < frames.length; i++) { if (frames[i].cat === 0) return frames[i]; }
+    for (var j = 0; j < frames.length; j++) {
+      if (frames[j].cat === 4 || frames[j].cat === 2 || frames[j].cat === 3) return frames[j];
+    }
+    return frames[0] || null;
+  }
+
+  function filterAppFocusedChain(callerToCallee, includeLibs) {
+    if (includeLibs || !callerToCallee.length) return { frames: callerToCallee, hiddenLibCount: 0 };
+    var biz = callerToCallee.filter(function(f) { return f.cat === 0; });
+    var causeLeaf = null;
+    for (var i = callerToCallee.length - 1; i >= 0; i--) {
+      var c = callerToCallee[i].cat;
+      if (c === 4 || c === 2 || c === 3) { causeLeaf = callerToCallee[i]; break; }
+    }
+    var kept;
+    if (biz.length) kept = causeLeaf ? biz.concat([causeLeaf]) : biz;
+    else if (causeLeaf) kept = [causeLeaf];
+    else kept = callerToCallee.slice(-1);
+    return { frames: kept, hiddenLibCount: Math.max(0, callerToCallee.length - kept.length) };
+  }
+
   function fmtSec(ms) { return (ms / 1000).toFixed(1) + "s"; }
 
   function cellColor(st, domCat) {
@@ -530,6 +649,25 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     document.getElementById("legTopoBlock").textContent = t("topoLegendBlock");
     document.getElementById("legTopoIdle").textContent = t("topoLegendIdle");
     document.getElementById("lblTopoIdle").textContent = t("topoShowIdle");
+    document.getElementById("lblTopoCompact").textContent = t("topoCompactChains");
+    document.getElementById("lblTopoLibs").textContent = t("topoShowSystemLibs");
+    document.getElementById("btnTopoFilterAll").textContent = t("topoFilterAll");
+    document.getElementById("btnTopoFilterActive").textContent = t("topoFilterActive");
+    document.getElementById("btnTopoFilterAlerts").textContent = t("topoFilterAlerts");
+    document.getElementById("topoHint").textContent = t("topoHintPanZoom");
+    document.getElementById("btnTopoZoomOut").setAttribute("aria-label", t("topoZoomOut"));
+    document.getElementById("btnTopoZoomOut").title = t("topoZoomOut");
+    document.getElementById("btnTopoZoomReset").setAttribute("aria-label", t("topoZoomReset"));
+    document.getElementById("btnTopoZoomReset").title = t("topoZoomReset");
+    document.getElementById("btnTopoZoomIn").setAttribute("aria-label", t("topoZoomIn"));
+    document.getElementById("btnTopoZoomIn").title = t("topoZoomIn");
+    document.getElementById("btnTopoFit").textContent = t("topoFitView");
+    document.getElementById("btnTopoFit").setAttribute("aria-label", t("topoFitView"));
+    document.getElementById("btnTopoFocus").textContent = t("topoFocusActive");
+    document.getElementById("btnTopoFocus").setAttribute("aria-label", t("topoFocusActive"));
+    var fsBtn = document.getElementById("btnTopoFullscreen");
+    fsBtn.textContent = topoFullscreen ? t("topoFullscreenExit") : t("topoFullscreenEnter");
+    fsBtn.setAttribute("aria-label", topoFullscreen ? t("topoFullscreenExit") : t("topoFullscreenEnter"));
 
     document.getElementById("lblStackTitle").textContent = t("stackTitle");
     document.getElementById("searchInput").placeholder = t("searchPlaceholder");
@@ -537,8 +675,11 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     document.getElementById("lblBizOnly").textContent = t("chkBusinessOnly");
 
     document.getElementById("lblFlameTitle").textContent = t("flameTitle", { sec: dur });
+    document.getElementById("lblFlameAppOnly").textContent = t("flameAppOnly");
     document.getElementById("btnResetFlame").textContent = t("flameResetZoom");
     document.getElementById("lblHotspotsTitle").textContent = t("hotspotsTitle");
+    document.getElementById("lblHotspotsSub").textContent = flameAppOnly ? t("hotspotsAppFocused") : "";
+    document.getElementById("lblHotspotsShowLibs").textContent = t("hotspotsShowLibs");
     document.getElementById("thFuncLoc").textContent = t("colFuncLoc");
     document.getElementById("thLayer").textContent = t("colLayer");
     document.getElementById("thSelf").textContent = t("colSelf");
@@ -795,7 +936,8 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     var railHtml = filtered.map(function(p) {
       var btns = p.ths.map(function(tItem) {
         var isAct = tItem.th.key === selectedThreadKey;
-        var topFn = tItem.frames.length ? tItem.frames[0].func + "()" : t("idleWait");
+        var primaryFr = pickPrimaryUserFrame(tItem.frames);
+        var topFn = primaryFr ? primaryFr.func + "()" : t("idleWait");
         return "<button class='rail-thread" + (isAct ? " active" : "") + "' data-select='" + esc(tItem.th.key) + "'>" +
           "<div class='rail-thread-top'><span class='mono'>" + esc(tItem.th.name) + "</span><span class='st-" + tItem.st + "' style='font-size:11px;'>" + esc(tState(tItem.st)) + "</span></div>" +
           "<div class='rail-thread-fn mono'>" + esc(topFn) + "</div></button>";
@@ -810,10 +952,11 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
       (prevSnap.th[ft.th.key][1] || []).forEach(function(id) { prevIds[id] = true; });
     }
     var isExp = !!expandedStdlib[ft.th.key];
+    var hasBizOrCause = ft.frames.some(function(f) { return f.cat === 0 || f.cat === 2 || f.cat === 3 || f.cat === 4; });
     var hiddenStd = 0;
     var framesHtml = "";
     ft.frames.forEach(function(fr, idx) {
-      var low = !businessOnly && (fr.cat === 5 || fr.cat === 6) && idx > 0;
+      var low = !businessOnly && isSystemOrPipFrame(fr) && (hasBizOrCause || idx > 0);
       if (low && !isExp) { hiddenStd++; return; }
       var changed = prevSnap && !prevIds[fr.id];
       var num = idx < 10 ? "0" + idx : String(idx);
@@ -825,8 +968,8 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     });
 
     var toggleBtn = hiddenStd > 0
-      ? "<button class='collapse-btn' data-expand='" + esc(ft.th.key) + "'>▸ " + esc(t("expandStd", { n: hiddenStd })) + "</button>"
-      : (isExp ? "<button class='collapse-btn' data-expand='" + esc(ft.th.key) + "'>▾ " + esc(t("collapseStd")) + "</button>" : "");
+      ? "<button class='collapse-btn' data-expand='" + esc(ft.th.key) + "'>▸ " + esc(t("expandLibFrames", { n: hiddenStd })) + "</button>"
+      : (isExp ? "<button class='collapse-btn' data-expand='" + esc(ft.th.key) + "'>▾ " + esc(t("collapseLibFrames")) + "</button>" : "");
 
     var detailHtml =
       "<div class='detail-head'>" +
@@ -861,25 +1004,28 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     });
   }
 
+  var flameAppOnly = true;
+
   function renderFlamegraph() {
-    var root = { name: "All Active Stacks (" + (META.durationSec || 60) + "s)", value: 0, cat: 1, children: {} };
+    var root = { name: t("rootCellTitle", { sec: Math.round(META.durationSec || 60) }), value: 0, cat: 1, children: {} };
     SNAPSHOTS.forEach(function(snap) {
       Object.keys(snap.th).forEach(function(k) {
         var entry = snap.th[k];
         if (entry[0] === 3) return;
         var fids = (entry[1] || []).slice().reverse();
         if (!fids.length) return;
+        var decoded = fids.map(decodeFrame);
+        var ordered = flameAppOnly ? filterAppFocusedChain(decoded, false).frames : decoded;
+        if (!ordered.length) return;
         if (flameRootFilter) {
-          var hit = fids.some(function(id) {
-            var fr = decodeFrame(id);
+          var hit = ordered.some(function(fr) {
             return (fr.func + " " + fr.file).toLowerCase().indexOf(flameRootFilter.toLowerCase()) !== -1;
           });
           if (!hit) return;
         }
         root.value++;
         var node = root;
-        fids.forEach(function(id) {
-          var fr = decodeFrame(id);
+        ordered.forEach(function(fr) {
           var label = fr.func + " (" + fr.file.split("/").slice(-1)[0] + ":" + fr.line + ")";
           if (!node.children[label]) node.children[label] = { name: label, func: fr.func, value: 0, cat: fr.cat, children: {} };
           node = node.children[label];
@@ -923,6 +1069,7 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
 
     document.getElementById("flameSubtitle").textContent =
       t("flameSub", { n: root.value }) + (flameRootFilter ? t("flameFocused", { fn: flameRootFilter }) : "");
+    document.getElementById("lblHotspotsSub").textContent = flameAppOnly ? t("hotspotsAppFocused") : "";
     document.getElementById("flameGraph").innerHTML = root.value > 0
       ? "<svg viewBox='0 0 " + svgW + " " + svgH + "' style='width:100%;min-width:760px;height:auto;display:block;'>" + rects + "</svg>"
       : "<div class='empty-box'>" + esc(t("flameEmpty")) + "</div>";
@@ -934,7 +1081,17 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
       });
     });
 
-    document.getElementById("hotspotBody").innerHTML = (DIAG.hotspots || []).map(function(h) {
+    var allHs = DIAG.hotspots || [];
+    var hsList = allHs;
+    if (flameAppOnly) {
+      var appHs = allHs.filter(function(h) {
+        var c = h.category || "";
+        return c !== "Framework" && c !== "框架处理" && c !== "Stdlib / 3rd-Party" && c !== "标准库/第三方库" && c !== "Idle Wait" && c !== "空闲等待";
+      });
+      hsList = appHs.length ? appHs : allHs;
+    }
+
+    document.getElementById("hotspotBody").innerHTML = hsList.map(function(h) {
       var w = Math.max(4, Math.min(100, h.pct || 0));
       return "<tr>" +
         "<td class='mono'><strong>" + esc(h.func) + "()</strong><div style='color:#71717a;font-size:11px;'>" + esc(h.file) + ":" + esc(h.line) + "</div></td>" +
@@ -943,10 +1100,20 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         "<td class='num mono'>" + esc(h.totalSamples) + "</td>" +
         "<td class='num mono'><span class='pct-bar-wrap'><span class='pct-bar'><span class='pct-bar-fill' style='width:" + w + "%'></span></span><strong style='color:#fafafa;min-width:44px;text-align:right;'>" + esc(h.pct) + "%</strong></span></td>" +
         "</tr>";
-    }).join("") || "<tr><td colspan='5' class='empty-box'>" + esc(t("noHotspots")) + "</td></tr>";
+    }).join("") || "<tr><td colspan='5' class='empty-box'>" + esc(flameAppOnly ? t("hotspotsEmptyApp") : t("noHotspots")) + "</td></tr>";
   }
 
   var showTopoIdle = true;
+  var topoCompact = false;
+  var showTopoLibs = false;
+  var topoFilterMode = "all";
+  var topoFullscreen = false;
+  var topoTf = { x: 0, y: 0, scale: 1 };
+  var topoLayoutCache = { totalW: 980, totalH: 420, placedProcs: [] };
+  var topoHasFitted = false;
+  var topoPanState = { active: false, startX: 0, startY: 0, ox: 0, oy: 0, moved: false };
+  var topoMmDragging = false;
+  var TOPO_MM_W = 188, TOPO_MM_H = 104;
   function clipStr(s, n) {
     s = String(s || "");
     return s.length <= n ? s : s.slice(0, Math.max(1, n - 1)) + "…";
@@ -1021,24 +1188,123 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     return "#71717a";
   }
 
-  function renderTopology() {
+  function clampScale(s) { return Math.max(0.2, Math.min(2.8, isFinite(s) ? s : 1)); }
+
+  function getTopoStageSize() {
+    var el = document.getElementById("topologyViewport");
+    if (!el) return { w: 1180, h: 560 };
+    var r = el.getBoundingClientRect();
+    return { w: Math.max(320, r.width || 1180), h: Math.max(260, r.height || 560) };
+  }
+
+  function applyTopoTransform() {
+    var world = document.getElementById("topoWorld");
+    if (world) world.setAttribute("transform", "translate(" + topoTf.x.toFixed(2) + "," + topoTf.y.toFixed(2) + ") scale(" + topoTf.scale.toFixed(4) + ")");
+    var stage = document.getElementById("topologyViewport");
+    if (stage) {
+      var step = Math.max(14, Math.min(48, 24 * topoTf.scale));
+      stage.style.backgroundSize = step.toFixed(1) + "px " + step.toFixed(1) + "px";
+      stage.style.backgroundPosition = (topoTf.x % step).toFixed(1) + "px " + (topoTf.y % step).toFixed(1) + "px";
+      stage.setAttribute("data-zoom", String(Math.round(topoTf.scale * 100)));
+      stage.setAttribute("data-pan-x", String(Math.round(topoTf.x)));
+      stage.setAttribute("data-pan-y", String(Math.round(topoTf.y)));
+    }
+    var zBtn = document.getElementById("btnTopoZoomReset");
+    if (zBtn) zBtn.textContent = Math.round(topoTf.scale * 100) + "%";
+    updateTopoMinimapRect();
+  }
+
+  function updateTopoMinimapRect() {
+    var vpRect = document.getElementById("topoMmViewport");
+    if (!vpRect) return;
+    var sz = getTopoStageSize();
+    var cW = topoLayoutCache.totalW, cH = topoLayoutCache.totalH;
+    var ms = Math.min(TOPO_MM_W / cW, TOPO_MM_H / cH);
+    var ox = (TOPO_MM_W - cW * ms) / 2;
+    var oy = (TOPO_MM_H - cH * ms) / 2;
+    var rawX = ox + (-topoTf.x / topoTf.scale) * ms;
+    var rawY = oy + (-topoTf.y / topoTf.scale) * ms;
+    var rawW = (sz.w / topoTf.scale) * ms;
+    var rawH = (sz.h / topoTf.scale) * ms;
+    var x1 = Math.max(0, Math.min(TOPO_MM_W - 10, rawX));
+    var y1 = Math.max(0, Math.min(TOPO_MM_H - 10, rawY));
+    var x2 = Math.max(x1 + 10, Math.min(TOPO_MM_W, rawX + rawW));
+    var y2 = Math.max(y1 + 10, Math.min(TOPO_MM_H, rawY + rawH));
+    vpRect.setAttribute("x", x1.toFixed(1));
+    vpRect.setAttribute("y", y1.toFixed(1));
+    vpRect.setAttribute("width", (x2 - x1).toFixed(1));
+    vpRect.setAttribute("height", (y2 - y1).toFixed(1));
+  }
+
+  function topoZoomAt(nextScale, cx, cy) {
+    var ns = clampScale(nextScale);
+    if (Math.abs(ns - topoTf.scale) < 0.0001) return;
+    var wx = (cx - topoTf.x) / topoTf.scale;
+    var wy = (cy - topoTf.y) / topoTf.scale;
+    topoTf = { scale: ns, x: cx - wx * ns, y: cy - wy * ns };
+    applyTopoTransform();
+  }
+
+  function topoFitView() {
+    var sz = getTopoStageSize();
+    var cW = topoLayoutCache.totalW, cH = topoLayoutCache.totalH;
+    var pad = 32;
+    var s = clampScale(Math.min((sz.w - pad * 2) / cW, (sz.h - pad * 2) / cH, 1.05));
+    topoTf = { scale: s, x: (sz.w - cW * s) / 2, y: Math.max(16, (sz.h - cH * s) / 2) };
+    applyTopoTransform();
+  }
+
+  function topoFocusNode(targetPid, targetTk) {
+    var sz = getTopoStageSize();
+    var procs = topoLayoutCache.placedProcs || [];
+    for (var i = 0; i < procs.length; i++) {
+      var pp = procs[i];
+      if (targetTk) {
+        for (var j = 0; j < pp.threads.length; j++) {
+          var pt = pp.threads[j];
+          if (pt.data.th.key === targetTk) {
+            var rx = Math.min(pp.x, pt.x) - 24, ry = pp.y - 12;
+            var rw = Math.max(pp.x + pp.w, pt.x + pt.w) - Math.min(pp.x, pt.x) + 48;
+            var rh = pt.bottomY - pp.y + 32;
+            var sc = clampScale(Math.min(1.05, (sz.w * 0.72) / rw, (sz.h * 0.72) / rh));
+            topoTf = { scale: Math.max(0.5, sc), x: sz.w / 2 - (rx + rw / 2) * Math.max(0.5, sc), y: sz.h / 2 - (ry + rh / 2) * Math.max(0.5, sc) };
+            applyTopoTransform();
+            return;
+          }
+        }
+      }
+      if (targetPid != null && pp.proc.pid === targetPid) {
+        var sc2 = clampScale(Math.min(1.0, (sz.w * 0.78) / pp.boxW, (sz.h * 0.78) / pp.boxH));
+        topoTf = { scale: Math.max(0.45, sc2), x: sz.w / 2 - (pp.boxX + pp.boxW / 2) * Math.max(0.45, sc2), y: sz.h / 2 - (pp.boxY + pp.boxH / 2) * Math.max(0.45, sc2) };
+        applyTopoTransform();
+        return;
+      }
+    }
+    topoFitView();
+  }
+
+  function renderTopology(forceFit) {
     var wrap = document.getElementById("topologyWrap");
+    var mmWrap = document.getElementById("topoMinimapWrap");
     var foot = document.getElementById("topologyFoot");
     var metaLbl = document.getElementById("topoMetaLabel");
+    var procSel = document.getElementById("topoProcSelect");
+    var hoverBox = document.getElementById("topoHover");
     if (!wrap || !SNAPSHOTS.length) return;
     var snap = SNAPSHOTS[currentIndex];
     var prevSnap = currentIndex > 0 ? SNAPSHOTS[currentIndex - 1] : null;
-    if (metaLbl) metaLbl.textContent = t("topoSnapMeta", { idx: currentIndex + 1, total: SNAPSHOTS.length, sec: fmtSec(snap.t) });
 
     var memByPid = {};
     if (MEMORY && MEMORY.processes) {
       MEMORY.processes.forEach(function(mp) { memByPid[mp.pid] = mp; });
     }
 
-    var PROC_W = 246, PROC_H = 112, TH_W = 194, TH_H = 74, TH_GAP = 24, PROC_GAP = 54, FR_W = 184, FR_H = 42, FR_GAP = 14;
-    var PAD_X = 34, PROC_Y = 30, TH_Y = PROC_Y + PROC_H + 52, FR_Y0 = TH_Y + TH_H + 32;
-    var cursorX = PAD_X, maxBottom = TH_Y + TH_H + 40;
-    var placedProcs = [];
+    var PROC_W = 264, PROC_H = 126, TH_W = 224, TH_H = 82, TH_GAP = 34;
+    var ENC_PAD_X = 28, ENC_PAD_TOP = 24, ENC_PAD_BOT = 24, PROC_GAP = 64;
+    var FR_W = 204, FR_H = 46, FR_GAP = 14, PAD_X = 48;
+    var PROC_Y = 56, TH_Y = PROC_Y + PROC_H + 58, FR_Y0 = TH_Y + TH_H + 34;
+
+    var allModels = [];
     var focusedProc = null, focusedTh = null;
 
     PROCESSES.forEach(function(proc, pIdx) {
@@ -1058,164 +1324,310 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         var isLoop = st === 3 || st === 4 || st === 5 || st === 2 || sameTop;
         var loopLbl = tLoop(st);
         var c2c = decoded.slice().reverse();
-        var meaningful = st === 3 ? c2c.slice(-1) : c2c.filter(function(f, idx, arr) {
-          return f.cat === 0 || f.cat === 2 || f.cat === 3 || f.cat === 4 || idx === arr.length - 1 || (idx === 0 && f.cat === 1);
-        });
-        var chain = (meaningful.length ? meaningful : c2c).slice(-4).map(function(fr) {
+        var maxChain = st === 3 ? 1 : (topoCompact ? 2 : (showTopoLibs ? 6 : 4));
+        var chosen;
+        if (st === 3) chosen = c2c.slice(-1);
+        else if (showTopoLibs) chosen = c2c.slice(-maxChain);
+        else chosen = filterAppFocusedChain(c2c, false).frames.slice(-maxChain);
+        var chain = chosen.map(function(fr) {
           return { fr: fr, changed: !!(prevSnap && !prevMap[fr.id]) };
         });
+        var hiddenCnt = Math.max(0, decoded.length - chain.length);
+        var primary = pickPrimaryUserFrame(decoded);
         var doing = describeDoing(st, decoded);
         var obj = {
           th: th, st: st, stLabel: tState(st), doing: doing,
           isLoop: isLoop, loopLbl: loopLbl,
-          topFunc: decoded[0] ? decoded[0].func + "()" : t("idleWait"),
-          chain: chain
+          topFunc: primary ? primary.func + "()" : t("idleWait"),
+          topLoc: primary ? primary.file.split("/").slice(-2).join("/") + ":" + primary.line : "",
+          chain: chain, hiddenCnt: hiddenCnt
         };
         if (th.key === selectedThreadKey) { focusedProc = proc; focusedTh = obj; }
         return obj;
       });
+      var hasCrit = allTh.some(function(x) { return x.st === 5 || x.st === 4 || x.st === 2; });
+      var hasIo = allTh.some(function(x) { return x.st === 1; });
+      var hasAct = allTh.some(function(x) { return x.st !== 3; });
+      var sev = hasCrit ? "critical" : (hasIo ? "warning" : (hasAct ? "active" : "idle"));
+      var accent = hasCrit ? "#f43f5e" : (hasIo ? "#f59e0b" : (hasAct ? "#10b981" : "#52525b"));
+      var lead = allTh.find(function(x) { return x.st === 5 || x.st === 4 || x.st === 2; }) || allTh.find(function(x) { return x.st !== 3; }) || allTh[0];
+      allModels.push({
+        idx: pIdx, proc: proc, pm: pm, mRow: mRow, rss: rss, pss: pss,
+        cpu: pm[0] || 0, fds: pm[3] || 0, tcps: pm[4] || 0, nTh: pm[2] || allTh.length,
+        memDelta: mRow ? mRow.deltaMb : 0, memPatCode: mRow ? mRow.patternCode : "healthy",
+        memPatLabel: tMemPattern(mRow ? mRow.patternCode : "healthy", mRow ? pickText(mRow, "patternLabel") : ""),
+        summary: lead ? lead.doing : t("idleWait"), sev: sev, accent: accent, allTh: allTh
+      });
+    });
 
-      var visTh = showTopoIdle ? allTh : allTh.filter(function(tItem) { return tItem.st !== 3 || tItem.th.key === selectedThreadKey; });
-      if (!visTh.length) visTh = allTh.slice(0, 1);
+    if (procSel) {
+      procSel.innerHTML = "<option value=''>" + esc(t("topoAllProcsJump")) + "</option>" + allModels.map(function(m) {
+        var tag = m.proc.role === "Master" ? "M" : ("P" + m.idx);
+        return "<option value='" + m.proc.pid + "'>" + tag + " · [" + esc(m.proc.role) + "] PID " + m.proc.pid + " (" + m.cpu.toFixed(0) + "% CPU · " + m.pss.toFixed(0) + "M)</option>";
+      }).join("");
+    }
 
-      var groupW = Math.max(PROC_W, visTh.length * TH_W + Math.max(0, visTh.length - 1) * TH_GAP);
-      var px = cursorX + (groupW - PROC_W) / 2;
-      var pcx = px + PROC_W / 2;
+    var visModels = allModels.filter(function(m) {
+      if (topoFilterMode === "alerts") return m.sev === "critical" || m.sev === "warning";
+      if (topoFilterMode === "active") return m.sev !== "idle";
+      return true;
+    });
+
+    var cursorX = PAD_X, maxBottom = TH_Y + TH_H + 72, totalVisTh = 0;
+    var placedProcs = [];
+
+    visModels.forEach(function(m) {
+      var visTh = showTopoIdle ? m.allTh : m.allTh.filter(function(x) { return x.st !== 3 || x.th.key === selectedThreadKey; });
+      if (!visTh.length) visTh = m.allTh.slice(0, 1);
+      totalVisTh += visTh.length;
+
       var thTotalW = visTh.length * TH_W + Math.max(0, visTh.length - 1) * TH_GAP;
-      var tx = cursorX + (groupW - thTotalW) / 2;
+      var innerW = Math.max(PROC_W, thTotalW);
+      var boxW = innerW + ENC_PAD_X * 2;
+      var boxX = cursorX;
+      var px = boxX + (boxW - PROC_W) / 2;
+      var pcx = px + PROC_W / 2;
+      var tx = boxX + (boxW - thTotalW) / 2;
+      var gMaxBot = TH_Y + TH_H + 14;
       var pThs = [];
 
       visTh.forEach(function(tobj) {
         var tcx = tx + TH_W / 2;
         var fy = FR_Y0;
         var frs = [];
-        var cList = tobj.st === 3 ? tobj.chain.slice(0, 1) : tobj.chain;
-        cList.forEach(function(step) {
+        tobj.chain.forEach(function(step) {
           frs.push({ x: tcx - FR_W / 2, y: fy, w: FR_W, h: FR_H, step: step });
           fy += FR_H + FR_GAP;
         });
-        if (frs.length) maxBottom = Math.max(maxBottom, frs[frs.length - 1].y + FR_H + 24);
-        pThs.push({ x: tx, y: TH_Y, w: TH_W, h: TH_H, cx: tcx, data: tobj, frames: frs });
+        var tBot = frs.length ? (frs[frs.length - 1].y + FR_H + (tobj.hiddenCnt > 0 ? 24 : 8)) : (TH_Y + TH_H + 10);
+        gMaxBot = Math.max(gMaxBot, tBot);
+        pThs.push({ x: tx, y: TH_Y, w: TH_W, h: TH_H, cx: tcx, data: tobj, frames: frs, bottomY: tBot });
         tx += TH_W + TH_GAP;
       });
 
-      var hasCrit = allTh.some(function(tItem) { return tItem.st === 5 || tItem.st === 4 || tItem.st === 2; });
-      var hasIo = allTh.some(function(tItem) { return tItem.st === 1; });
-      var hasAct = allTh.some(function(tItem) { return tItem.st !== 3; });
-      var accent = hasCrit ? "#f43f5e" : (hasIo ? "#f59e0b" : (hasAct ? "#10b981" : "#52525b"));
-      var lead = allTh.find(function(tItem) { return tItem.st === 5 || tItem.st === 4 || tItem.st === 2; }) || allTh.find(function(tItem) { return tItem.st !== 3; }) || allTh[0];
+      var boxY = PROC_Y - ENC_PAD_TOP;
+      var boxH = gMaxBot - boxY + ENC_PAD_BOT;
+      maxBottom = Math.max(maxBottom, boxY + boxH + 40);
 
       placedProcs.push({
-        x: px, y: PROC_Y, w: PROC_W, h: PROC_H, cx: pcx, idx: pIdx, proc: proc,
-        cpu: pm[0] || 0, rss: rss, pss: pss, fds: pm[3] || 0, tcps: pm[4] || 0, nTh: pm[2] || allTh.length,
-        memDelta: mRow ? mRow.deltaMb : 0, memPatCode: mRow ? mRow.patternCode : "healthy",
-        memPatLabel: tMemPattern(mRow ? mRow.patternCode : "healthy", mRow ? pickText(mRow, "patternLabel") : ""),
-        summary: lead ? lead.doing : t("idleWait"), accent: accent, threads: pThs
+        x: px, y: PROC_Y, w: PROC_W, h: PROC_H, cx: pcx,
+        boxX: boxX, boxY: boxY, boxW: boxW, boxH: boxH,
+        idx: m.idx, proc: m.proc, cpu: m.cpu, rss: m.rss, pss: m.pss,
+        fds: m.fds, tcps: m.tcps, nTh: m.nTh, memDelta: m.memDelta,
+        memPatCode: m.memPatCode, memPatLabel: m.memPatLabel,
+        summary: m.summary, sev: m.sev, accent: m.accent, threads: pThs
       });
-      cursorX += groupW + PROC_GAP;
+      cursorX += boxW + PROC_GAP;
     });
 
-    var totalW = Math.max(960, cursorX - PROC_GAP + PAD_X);
-    var totalH = Math.max(350, maxBottom);
-    var svg = "<svg viewBox='0 0 " + totalW + " " + totalH + "' style='width:100%;min-width:" + Math.min(1160, totalW) + "px;height:auto;display:block;'>" +
-      "<defs>" +
-      "<pattern id='tDots' width='24' height='24' patternUnits='userSpaceOnUse'><circle cx='1' cy='1' r='0.8' fill='rgba(255,255,255,0.045)'/></pattern>" +
-      "<marker id='aMuted' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#52525b'/></marker>" +
-      "<marker id='aBiz' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#10b981'/></marker>" +
-      "<marker id='aWarn' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#f59e0b'/></marker>" +
-      "<marker id='aCrit' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#f43f5e'/></marker>" +
-      "</defs><rect width='" + totalW + "' height='" + totalH + "' fill='url(#tDots)'/>";
+    if (metaLbl) {
+      metaLbl.textContent = t("topoSnapMeta", { idx: currentIndex + 1, total: SNAPSHOTS.length, sec: fmtSec(snap.t) }) +
+        " · " + t("topoVisibleCount", { procs: placedProcs.length, threads: totalVisTh });
+    }
 
+    var totalW = Math.max(980, placedProcs.length ? (cursorX - PROC_GAP + PAD_X) : 980);
+    var totalH = Math.max(420, maxBottom);
+    topoLayoutCache = { totalW: totalW, totalH: totalH, placedProcs: placedProcs };
+
+    if (!placedProcs.length) {
+      wrap.innerHTML = "<div class='empty-box' style='height:100%;display:flex;align-items:center;justify-content:center;'>" + esc(t("topoEmptyFiltered")) + "</div>";
+      if (mmWrap) mmWrap.innerHTML = "";
+      return;
+    }
+
+    var worldSvg = "";
+    // 0. Process Swim-Group Enclosures
+    placedProcs.forEach(function(pp) {
+      var tag = pp.proc.role === "Master" ? "M" : ("P" + pp.idx);
+      var fill = pp.sev === "critical" ? "rgba(244,63,94,0.028)" : "rgba(255,255,255,0.014)";
+      var stroke = pp.sev === "critical" ? pp.accent : "#ffffff";
+      var sop = pp.sev === "critical" ? 0.24 : 0.065;
+      worldSvg += "<rect x='" + pp.boxX + "' y='" + pp.boxY + "' width='" + pp.boxW + "' height='" + pp.boxH + "' rx='18' fill='" + fill + "' stroke='" + stroke + "' stroke-opacity='" + sop + "' stroke-width='1'/>" +
+        "<text x='" + (pp.boxX + 16) + "' y='" + (pp.boxY + 17) + "' fill='#52525b' font-size='10' font-weight='600' font-family='monospace'>" + tag + " · " + esc(pp.proc.role) + " · " + pp.threads.length + "T</text>";
+    });
+
+    // 1. Horizontal Concurrency Bus Connectors
     for (var pi = 0; pi < placedProcs.length - 1; pi++) {
       var a = placedProcs[pi], b = placedProcs[pi + 1];
       var x1 = a.x + a.w, x2 = b.x, cy = a.y + a.h / 2, mx = (x1 + x2) / 2;
       var clbl = a.proc.role === "Master" ? t("topoMasterConn") : t("topoWorkerConn");
-      svg += "<line x1='" + (x1 + 4) + "' y1='" + cy + "' x2='" + (x2 - 4) + "' y2='" + cy + "' stroke='rgba(255,255,255,0.22)' stroke-width='1.5'" + (a.proc.role === "Master" ? " stroke-dasharray='5 4'" : "") + "/>" +
-        "<rect x='" + (mx - 42) + "' y='" + (cy - 12) + "' width='84' height='24' rx='6' fill='#111114' stroke='rgba(255,255,255,0.14)'/>" +
+      var bw = Math.max(76, clbl.length * 6.8 + 20);
+      worldSvg += "<line x1='" + (x1 + 4) + "' y1='" + cy + "' x2='" + (x2 - 4) + "' y2='" + cy + "' stroke='rgba(255,255,255,0.2)' stroke-width='1.5'" + (a.proc.role === "Master" ? " stroke-dasharray='5 4'" : "") + "/>" +
+        "<circle cx='" + (x1 + 2) + "' cy='" + cy + "' r='3' fill='#27272a' stroke='rgba(255,255,255,0.3)' stroke-width='1'/>" +
+        "<circle cx='" + (x2 - 2) + "' cy='" + cy + "' r='3' fill='#27272a' stroke='rgba(255,255,255,0.3)' stroke-width='1'/>" +
+        "<rect x='" + (mx - bw / 2) + "' y='" + (cy - 12) + "' width='" + bw + "' height='24' rx='6' fill='#111115' stroke='rgba(255,255,255,0.12)'/>" +
         "<text x='" + mx + "' y='" + (cy + 4) + "' text-anchor='middle' fill='#d4d4d8' font-size='10.5' font-weight='600'>" + esc(clbl) + "</text>";
     }
 
+    // 2. Branching Edges & Self-loops & Vertical Call Chains
     placedProcs.forEach(function(pp) {
       pp.threads.forEach(function(pt) {
         var st = pt.data.st;
+        var isSel = selectedThreadKey === pt.data.th.key;
         var col = topoStateStroke(st);
         var mk = (st === 5 || st === 4 || st === 2) ? "url(#aCrit)" : (st === 1 ? "url(#aWarn)" : (st === 0 ? "url(#aBiz)" : "url(#aMuted)"));
         var sy = pp.y + pp.h, ey = pt.y - 3, my = sy + (ey - sy) * 0.52;
-        svg += "<path d='M" + pp.cx + " " + sy + " C" + pp.cx + " " + my + "," + pt.cx + " " + my + "," + pt.cx + " " + ey + "' fill='none' stroke='" + col + "' stroke-width='" + (st === 3 ? 1.2 : 1.75) + "' stroke-opacity='" + (st === 3 ? 0.45 : 0.85) + "' marker-end='" + mk + "'/>";
+        worldSvg += "<circle cx='" + pp.cx + "' cy='" + sy + "' r='3' fill='#18181b' stroke='" + col + "' stroke-width='1.1'/>" +
+          "<path d='M" + pp.cx + " " + sy + " C" + pp.cx + " " + my + "," + pt.cx + " " + my + "," + pt.cx + " " + ey + "' fill='none' stroke='" + col + "' stroke-width='" + (isSel ? 2.2 : (st === 3 ? 1.15 : 1.7)) + "' stroke-opacity='" + (isSel ? 0.98 : (st === 3 ? 0.4 : 0.8)) + "' marker-end='" + mk + "'/>";
         if (pt.data.isLoop) {
-          svg += "<path d='M" + pt.x + " " + (pt.y + 22) + " C" + (pt.x - 24) + " " + (pt.y + 10) + "," + (pt.x - 24) + " " + (pt.y + 62) + "," + (pt.x - 2) + " " + (pt.y + 52) + "' fill='none' stroke='" + col + "' stroke-width='1.35'" + (st === 3 ? " stroke-dasharray='3 3' stroke-opacity='0.55'" : " stroke-opacity='0.9'") + " marker-end='" + mk + "'/>";
+          worldSvg += "<path d='M" + pt.x + " " + (pt.y + 22) + " C" + (pt.x - 22) + " " + (pt.y + 12) + "," + (pt.x - 22) + " " + (pt.y + 68) + "," + (pt.x - 2) + " " + (pt.y + 58) + "' fill='none' stroke='" + col + "' stroke-width='1.35'" + (st === 3 ? " stroke-dasharray='3 3' stroke-opacity='0.5'" : " stroke-opacity='0.88'") + " marker-end='" + mk + "'/>";
         }
         pt.frames.forEach(function(pf, idx) {
           var fy1 = idx === 0 ? pt.y + pt.h : pt.frames[idx - 1].y + pt.frames[idx - 1].h;
           var fy2 = pf.y - 3;
           var fc = topoCatColor(pf.step.fr.cat);
           var fmk = pf.step.fr.cat === 4 ? "url(#aCrit)" : ((pf.step.fr.cat === 2 || pf.step.fr.cat === 3) ? "url(#aWarn)" : (pf.step.fr.cat === 0 ? "url(#aBiz)" : "url(#aMuted)"));
-          svg += "<line x1='" + pt.cx + "' y1='" + fy1 + "' x2='" + pt.cx + "' y2='" + fy2 + "' stroke='" + fc + "' stroke-opacity='0.65' stroke-width='1.4' marker-end='" + fmk + "'/>";
+          worldSvg += "<line x1='" + pt.cx + "' y1='" + fy1 + "' x2='" + pt.cx + "' y2='" + fy2 + "' stroke='" + fc + "' stroke-opacity='" + (isSel ? 0.9 : 0.62) + "' stroke-width='" + (isSel ? 1.7 : 1.35) + "' marker-end='" + fmk + "'/>";
         });
       });
     });
 
+    // 3. Process Cards (Dual CPU + PSS Bars)
     placedProcs.forEach(function(pp) {
       var tag = pp.proc.role === "Master" ? "M" : ("P" + pp.idx);
       var cpuW = Math.min(100, Math.max(2, pp.cpu));
+      var memRatio = pp.rss > 0 ? Math.min(100, Math.max(8, (pp.pss / pp.rss) * 100)) : 50;
       var firstKey = pp.threads[0] ? pp.threads[0].data.th.key : "";
-      svg += "<g class='topo-click' data-tk='" + esc(firstKey) + "' style='cursor:pointer'>" +
-        "<rect x='" + pp.x + "' y='" + pp.y + "' width='" + pp.w + "' height='" + pp.h + "' rx='12' fill='#111114' stroke='" + pp.accent + "' stroke-opacity='0.5' stroke-width='1.2'/>" +
-        "<rect x='" + (pp.x + 12) + "' y='" + pp.y + "' width='" + (pp.w - 24) + "' height='2.5' rx='1.5' fill='" + pp.accent + "'/>" +
-        "<circle cx='" + (pp.x + 22) + "' cy='" + (pp.y + 24) + "' r='11' fill='#18181b' stroke='" + pp.accent + "' stroke-width='1.2'/>" +
-        "<text x='" + (pp.x + 22) + "' y='" + (pp.y + 28) + "' text-anchor='middle' fill='#fafafa' font-size='10' font-weight='700' font-family='monospace'>" + tag + "</text>" +
-        "<text x='" + (pp.x + 40) + "' y='" + (pp.y + 23) + "' fill='#fafafa' font-size='12.5' font-weight='600' font-family='monospace'>[" + esc(pp.proc.role) + "] PID " + esc(pp.proc.pid) + "</text>" +
-        "<text x='" + (pp.x + 40) + "' y='" + (pp.y + 38) + "' fill='#a1a1aa' font-size='10.5'>" + esc(clipStr(pp.summary, 28)) + "</text>" +
-        "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 62) + "' fill='#71717a' font-size='10' font-family='monospace'>CPU</text>" +
-        "<text x='" + (pp.x + 42) + "' y='" + (pp.y + 62) + "' fill='" + (pp.cpu >= 60 ? "#fb7185" : "#f4f4f5") + "' font-size='10.5' font-weight='600' font-family='monospace'>" + pp.cpu.toFixed(1) + "%</text>" +
-        "<rect x='" + (pp.x + 86) + "' y='" + (pp.y + 55) + "' width='" + (pp.w - 100) + "' height='6' rx='3' fill='#27272a'/>" +
-        "<rect x='" + (pp.x + 86) + "' y='" + (pp.y + 55) + "' width='" + (((pp.w - 100) * cpuW) / 100).toFixed(1) + "' height='6' rx='3' fill='" + (pp.cpu >= 60 ? "#f43f5e" : "#10b981") + "'/>" +
-        "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 83) + "' fill='#a1a1aa' font-size='10.5' font-family='monospace'>PSS <tspan fill='#fafafa' font-weight='600'>" + pp.pss.toFixed(0) + "M</tspan> / RSS " + pp.rss.toFixed(0) + "M" + (pp.memDelta >= 4 ? "<tspan fill='#fb7185' font-weight='600'> +" + pp.memDelta.toFixed(0) + "M</tspan>" : "") + "</text>" +
-        "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 100) + "' fill='#71717a' font-size='10' font-family='monospace'>" + esc(t("topoProcMetrics", { th: pp.nTh, fd: pp.fds, tcp: pp.tcps })) + "</text>" +
+      var hoverTitle = "[" + pp.proc.role + "] PID " + pp.proc.pid;
+      var hoverSub = "CPU " + pp.cpu.toFixed(1) + "% · PSS " + pp.pss.toFixed(1) + " MB · RSS " + pp.rss.toFixed(1) + " MB";
+      worldSvg += "<g class='topo-click' data-tk='" + esc(firstKey) + "' data-pid='" + pp.proc.pid + "' data-htitle='" + esc(hoverTitle) + "' data-hsub='" + esc(hoverSub) + "' data-hdet='" + esc(pp.summary + " — " + pp.proc.cmdline) + "' data-hcol='" + pp.accent + "' style='cursor:pointer'>" +
+        "<rect x='" + pp.x + "' y='" + pp.y + "' width='" + pp.w + "' height='" + pp.h + "' rx='12' fill='url(#pCardBg)' stroke='" + pp.accent + "' stroke-opacity='0.5' stroke-width='1.2'/>" +
+        "<rect x='" + (pp.x + 14) + "' y='" + pp.y + "' width='" + (pp.w - 28) + "' height='2.5' rx='1.25' fill='" + pp.accent + "'/>" +
+        "<circle cx='" + (pp.x + 24) + "' cy='" + (pp.y + 25) + "' r='12' fill='#18181d' stroke='" + pp.accent + "' stroke-opacity='0.8' stroke-width='1.25'/>" +
+        "<text x='" + (pp.x + 24) + "' y='" + (pp.y + 29) + "' text-anchor='middle' fill='#fafafa' font-size='10.5' font-weight='700' font-family='monospace'>" + tag + "</text>" +
+        "<text x='" + (pp.x + 44) + "' y='" + (pp.y + 24) + "' fill='#fafafa' font-size='12.5' font-weight='600' font-family='monospace'>[" + esc(pp.proc.role) + "] PID " + esc(pp.proc.pid) + "</text>" +
+        "<text x='" + (pp.x + 44) + "' y='" + (pp.y + 40) + "' fill='#a1a1aa' font-size='10.5'>" + esc(clipStr(pp.summary, lang === "en" ? 31 : 22)) + "</text>" +
+        "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 64) + "' fill='#71717a' font-size='10' font-family='monospace'>CPU</text>" +
+        "<text x='" + (pp.x + 44) + "' y='" + (pp.y + 64) + "' fill='" + (pp.cpu >= 60 ? "#fb7185" : "#f4f4f5") + "' font-size='10.5' font-weight='600' font-family='monospace'>" + pp.cpu.toFixed(1) + "%</text>" +
+        "<rect x='" + (pp.x + 92) + "' y='" + (pp.y + 57) + "' width='" + (pp.w - 106) + "' height='5.5' rx='2.75' fill='#23232a'/>" +
+        "<rect x='" + (pp.x + 92) + "' y='" + (pp.y + 57) + "' width='" + (((pp.w - 106) * cpuW) / 100).toFixed(1) + "' height='5.5' rx='2.75' fill='" + (pp.cpu >= 60 ? "#f43f5e" : "#10b981") + "'/>" +
+        "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 84) + "' fill='#71717a' font-size='10' font-family='monospace'>PSS</text>" +
+        "<text x='" + (pp.x + 44) + "' y='" + (pp.y + 84) + "' fill='#fafafa' font-size='10.5' font-weight='600' font-family='monospace'>" + pp.pss.toFixed(0) + "M</text>" +
+        "<rect x='" + (pp.x + 92) + "' y='" + (pp.y + 77) + "' width='" + (pp.w - 106) + "' height='5.5' rx='2.75' fill='#23232a'/>" +
+        "<rect x='" + (pp.x + 92) + "' y='" + (pp.y + 77) + "' width='" + (((pp.w - 106) * memRatio) / 100).toFixed(1) + "' height='5.5' rx='2.75' fill='" + (pp.memDelta >= 4 ? "#f43f5e" : "#38bdf8") + "'/>" +
+        "<line x1='" + (pp.x + 14) + "' y1='" + (pp.y + 96) + "' x2='" + (pp.x + pp.w - 14) + "' y2='" + (pp.y + 96) + "' stroke='rgba(255,255,255,0.06)'/>" +
+        "<text x='" + (pp.x + 14) + "' y='" + (pp.y + 113) + "' fill='#71717a' font-size='10' font-family='monospace'>" + esc(t("topoProcMetrics", { th: pp.nTh, fd: pp.fds, tcp: pp.tcps })) + "</text>" +
+        (pp.memDelta >= 4 ? "<text x='" + (pp.x + pp.w - 14) + "' y='" + (pp.y + 113) + "' text-anchor='end' fill='#fb7185' font-size='10' font-weight='600' font-family='monospace'>+" + pp.memDelta.toFixed(0) + "M</text>" : "") +
         "</g>";
     });
 
+    // 4. Thread Nodes & App-Prioritized Call-Stack Nodes
     placedProcs.forEach(function(pp) {
       pp.threads.forEach(function(pt) {
-        var d = pt.data;
-        var st = d.st;
-        var col = topoStateStroke(st);
-        var tcol = topoStateText(st);
+        var d = pt.data, st = d.st, col = topoStateStroke(st), tcol = topoStateText(st);
         var isSel = selectedThreadKey === d.th.key;
-        svg += "<g class='topo-click' data-tk='" + esc(d.th.key) + "' style='cursor:pointer'>" +
-          "<rect x='" + pt.x + "' y='" + pt.y + "' width='" + pt.w + "' height='" + pt.h + "' rx='10' fill='" + (isSel ? "#18181b" : "#111114") + "' stroke='" + (isSel ? "#fafafa" : col) + "' stroke-opacity='" + (isSel ? 0.8 : (st === 3 ? 0.35 : 0.75)) + "' stroke-width='" + (isSel ? 1.6 : 1.1) + "'/>" +
-          "<circle cx='" + (pt.x + 14) + "' cy='" + (pt.y + 20) + "' r='4' fill='" + col + "'/>" +
-          "<text x='" + (pt.x + 24) + "' y='" + (pt.y + 24) + "' fill='" + (st === 3 ? "#a1a1aa" : "#fafafa") + "' font-size='11.5' font-weight='600' font-family='monospace'>" + esc(clipStr(d.th.name, 14)) + "</text>" +
-          "<text x='" + (pt.x + pt.w - 10) + "' y='" + (pt.y + 24) + "' text-anchor='end' fill='" + tcol + "' font-size='9.5' font-weight='600'>" + esc(clipStr(d.stLabel, 14)) + "</text>" +
-          "<text x='" + (pt.x + 12) + "' y='" + (pt.y + 44) + "' fill='" + (st === 3 ? "#71717a" : "#d4d4d8") + "' font-size='10'>" + esc(clipStr(d.doing, 26)) + "</text>" +
-          "<text x='" + (pt.x + 12) + "' y='" + (pt.y + 62) + "' fill='#71717a' font-size='9.5' font-family='monospace'>" + esc(clipStr(d.topFunc, 16) + (d.isLoop ? " · " + d.loopLbl : "")) + "</text>" +
+        worldSvg += "<g class='topo-click' data-tk='" + esc(d.th.key) + "' data-pid='" + pp.proc.pid + "' data-htitle='" + esc(d.th.name + " (TID " + d.th.tid + ")") + "' data-hsub='" + esc(d.stLabel + " · " + d.topFunc + " · " + d.topLoc) + "' data-hdet='" + esc(d.doing) + "' data-hcol='" + col + "' style='cursor:pointer'>" +
+          "<rect x='" + pt.x + "' y='" + pt.y + "' width='" + pt.w + "' height='" + pt.h + "' rx='10' fill='" + (isSel ? "#1a1a21" : "url(#tCardBg)") + "' stroke='" + (isSel ? "#fafafa" : col) + "' stroke-opacity='" + (isSel ? 0.85 : (st === 3 ? 0.35 : 0.72)) + "' stroke-width='" + (isSel ? 1.75 : 1.1) + "'/>" +
+          "<circle cx='" + (pt.x + 14) + "' cy='" + (pt.y + 21) + "' r='4' fill='" + col + "'/>" +
+          "<text x='" + (pt.x + 24) + "' y='" + (pt.y + 25) + "' fill='" + (st === 3 ? "#a1a1aa" : "#fafafa") + "' font-size='11.5' font-weight='600' font-family='monospace'>" + esc(clipStr(d.th.name, 16)) + "</text>" +
+          "<text x='" + (pt.x + pt.w - 11) + "' y='" + (pt.y + 25) + "' text-anchor='end' fill='" + tcol + "' font-size='10' font-weight='600'>" + esc(clipStr(d.stLabel, lang === "en" ? 16 : 10)) + "</text>" +
+          "<text x='" + (pt.x + 12) + "' y='" + (pt.y + 47) + "' fill='" + (st === 3 ? "#71717a" : "#e4e4e7") + "' font-size='10.5'>" + esc(clipStr(d.doing, lang === "en" ? 30 : 21)) + "</text>" +
+          "<text x='" + (pt.x + 12) + "' y='" + (pt.y + 67) + "' fill='#71717a' font-size='10' font-family='monospace'>" + esc(clipStr(d.topFunc + (d.isLoop ? " · " + d.loopLbl : ""), lang === "en" ? 32 : 25)) + "</text>" +
           "</g>";
 
         pt.frames.forEach(function(pf, idx) {
-          var fr = pf.step.fr;
-          var fc = topoCatColor(fr.cat);
+          var fr = pf.step.fr, fc = topoCatColor(fr.cat);
           var isLeaf = idx === pt.frames.length - 1 && st !== 3;
           var sf = fr.file.split("/").slice(-1)[0] || fr.file;
-          var bg = fr.cat === 4 ? "rgba(244,63,94,0.12)" : (fr.cat === 0 ? "rgba(16,185,129,0.10)" : ((fr.cat === 2 || fr.cat === 3) ? "rgba(245,158,11,0.10)" : "#0e0e12"));
+          var bg = fr.cat === 4 ? "rgba(244,63,94,0.13)" : (fr.cat === 0 ? "rgba(16,185,129,0.10)" : ((fr.cat === 2 || fr.cat === 3) ? "rgba(245,158,11,0.10)" : "#0e0e13"));
           var fTag = fr.subTag ? tSubTag(fr.subTag) : (isLeaf ? t("topoLeafTag") : "");
-          svg += "<g class='topo-click' data-tk='" + esc(d.th.key) + "' style='cursor:pointer'>" +
-            "<rect x='" + pf.x + "' y='" + pf.y + "' width='" + pf.w + "' height='" + pf.h + "' rx='8' fill='" + bg + "' stroke='" + (pf.step.changed ? "#fafafa" : fc) + "' stroke-opacity='" + (pf.step.changed ? 0.65 : (isLeaf ? 0.85 : 0.35)) + "' stroke-width='" + (pf.step.changed || isLeaf ? 1.3 : 1) + "'/>" +
-            "<text x='" + (pf.x + 10) + "' y='" + (pf.y + 17) + "' fill='#f4f4f5' font-size='11' font-weight='" + (fr.cat === 0 || isLeaf ? 600 : 500) + "' font-family='monospace'>" + esc(clipStr(fr.func + "()", 22)) + "</text>" +
-            "<text x='" + (pf.x + 10) + "' y='" + (pf.y + 33) + "' fill='#71717a' font-size='9.5' font-family='monospace'>" + esc(clipStr(sf + ":" + fr.line, 16)) + "</text>" +
-            "<text x='" + (pf.x + pf.w - 8) + "' y='" + (pf.y + 33) + "' text-anchor='end' fill='" + fc + "' font-size='9.5'>" + esc(clipStr(fTag, 13)) + "</text>" +
+          worldSvg += "<g class='topo-click' data-tk='" + esc(d.th.key) + "' data-pid='" + pp.proc.pid + "' data-htitle='" + esc(fr.func + "()") + "' data-hsub='" + esc(fr.file + ":" + fr.line) + "' data-hdet='" + esc(fTag || t("topoLeafTag")) + "' data-hcol='" + fc + "' style='cursor:pointer'>" +
+            "<rect x='" + pf.x + "' y='" + pf.y + "' width='" + pf.w + "' height='" + pf.h + "' rx='8' fill='" + bg + "' stroke='" + (pf.step.changed ? "#fafafa" : fc) + "' stroke-opacity='" + (pf.step.changed ? 0.72 : (isLeaf ? 0.85 : 0.35)) + "' stroke-width='" + (pf.step.changed || isLeaf ? 1.35 : 1) + "'/>" +
+            "<circle cx='" + (pf.x + 11) + "' cy='" + (pf.y + 15) + "' r='2.8' fill='" + fc + "'/>" +
+            "<text x='" + (pf.x + 20) + "' y='" + (pf.y + 18.5) + "' fill='#f4f4f5' font-size='11' font-weight='" + (fr.cat === 0 || isLeaf ? 600 : 500) + "' font-family='monospace'>" + esc(clipStr(fr.func + "()", 23)) + "</text>" +
+            "<text x='" + (pf.x + 11) + "' y='" + (pf.y + 36) + "' fill='#71717a' font-size='9.5' font-family='monospace'>" + esc(clipStr(sf + ":" + fr.line, 19)) + "</text>" +
+            "<text x='" + (pf.x + pf.w - 9) + "' y='" + (pf.y + 36) + "' text-anchor='end' fill='" + fc + "' font-size='9.5' font-weight='500'>" + esc(clipStr(fTag, lang === "en" ? 14 : 10)) + "</text>" +
             "</g>";
         });
+
+        if (d.hiddenCnt > 0 && pt.frames.length) {
+          var lastF = pt.frames[pt.frames.length - 1];
+          var capTxt = showTopoLibs ? t("topoMoreFrames", { n: d.hiddenCnt }) : t("topoHiddenLibFrames", { n: d.hiddenCnt });
+          worldSvg += "<text x='" + pt.cx + "' y='" + (lastF.y + lastF.h + 15) + "' text-anchor='middle' fill='#71717a' font-size='9.5' font-family='monospace'>" + esc(capTxt) + "</text>";
+        }
       });
     });
 
-    svg += "</svg>";
+    var svg = "<svg width='100%' height='100%' style='display:block;' role='img' aria-label='" + esc(t("topoAria")) + "'>" +
+      "<defs>" +
+      "<linearGradient id='pCardBg' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stop-color='#16161b'/><stop offset='100%' stop-color='#101014'/></linearGradient>" +
+      "<linearGradient id='tCardBg' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stop-color='#141419'/><stop offset='100%' stop-color='#0e0e12'/></linearGradient>" +
+      "<marker id='aMuted' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#52525b'/></marker>" +
+      "<marker id='aBiz' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#10b981'/></marker>" +
+      "<marker id='aWarn' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#f59e0b'/></marker>" +
+      "<marker id='aCrit' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 1.5 L8.5 5 L0 8.5z' fill='#f43f5e'/></marker>" +
+      "</defs><g id='topoWorld'>" + worldSvg + "</g></svg>";
     wrap.innerHTML = svg;
-    wrap.querySelectorAll(".topo-click").forEach(function(g) {
-      g.addEventListener("click", function() {
-        var tk = g.getAttribute("data-tk");
-        if (tk) { selectedThreadKey = tk; drawSwimlane(); renderTopology(); renderTree(); }
+
+    // Render Interactive Radar Minimap
+    if (mmWrap) {
+      var ms = Math.min(TOPO_MM_W / totalW, TOPO_MM_H / totalH);
+      var ox = (TOPO_MM_W - totalW * ms) / 2, oy = (TOPO_MM_H - totalH * ms) / 2;
+      var mmItems = "";
+      placedProcs.forEach(function(pp) {
+        mmItems += "<rect x='" + pp.boxX + "' y='" + pp.boxY + "' width='" + pp.boxW + "' height='" + pp.boxH + "' rx='14' fill='rgba(255,255,255,0.04)' stroke='rgba(255,255,255,0.12)' stroke-width='" + (1 / ms).toFixed(2) + "'/>" +
+          "<rect x='" + pp.x + "' y='" + pp.y + "' width='" + pp.w + "' height='" + pp.h + "' rx='10' fill='" + pp.accent + "' fill-opacity='0.78'/>";
+        pp.threads.forEach(function(pt) {
+          mmItems += "<rect x='" + pt.x + "' y='" + pt.y + "' width='" + pt.w + "' height='" + pt.h + "' rx='8' fill='" + topoStateStroke(pt.data.st) + "' fill-opacity='" + (pt.data.st === 3 ? 0.35 : 0.85) + "'/>";
+          pt.frames.forEach(function(pf) {
+            mmItems += "<rect x='" + pf.x + "' y='" + pf.y + "' width='" + pf.w + "' height='" + pf.h + "' rx='6' fill='" + topoCatColor(pf.step.fr.cat) + "' fill-opacity='0.5'/>";
+          });
+        });
       });
+      mmWrap.innerHTML = "<svg id='topoMinimapSvg' width='" + TOPO_MM_W + "' height='" + TOPO_MM_H + "' style='display:block;border-radius:4px;cursor:crosshair;' role='img' aria-label='" + esc(t("topoMinimapAria")) + "'>" +
+        "<rect width='" + TOPO_MM_W + "' height='" + TOPO_MM_H + "' fill='#07070a' rx='4'/>" +
+        "<g transform='translate(" + ox.toFixed(2) + "," + oy.toFixed(2) + ") scale(" + ms.toFixed(4) + ")'>" + mmItems + "</g>" +
+        "<rect id='topoMmViewport' x='0' y='0' width='40' height='30' rx='3' fill='rgba(250,250,250,0.09)' stroke='#fafafa' stroke-opacity='0.85' stroke-width='1.25'/>" +
+        "</svg>";
+      var mmSvg = document.getElementById("topoMinimapSvg");
+      if (mmSvg) {
+        var panFromMm = function(ev) {
+          var r = mmSvg.getBoundingClientRect();
+          var wx = (ev.clientX - r.left - ox) / ms;
+          var wy = (ev.clientY - r.top - oy) / ms;
+          var sz = getTopoStageSize();
+          topoTf = { scale: topoTf.scale, x: sz.w / 2 - wx * topoTf.scale, y: sz.h / 2 - wy * topoTf.scale };
+          applyTopoTransform();
+        };
+        mmSvg.addEventListener("pointerdown", function(ev) { ev.stopPropagation(); topoMmDragging = true; mmSvg.setPointerCapture(ev.pointerId); panFromMm(ev); });
+        mmSvg.addEventListener("pointermove", function(ev) { if (!topoMmDragging) return; ev.stopPropagation(); panFromMm(ev); });
+        mmSvg.addEventListener("pointerup", function(ev) { topoMmDragging = false; if (mmSvg.hasPointerCapture(ev.pointerId)) mmSvg.releasePointerCapture(ev.pointerId); });
+      }
+    }
+
+    wrap.querySelectorAll(".topo-click").forEach(function(g) {
+      g.addEventListener("click", function(ev) {
+        if (topoPanState.moved) return;
+        ev.stopPropagation();
+        var tk = g.getAttribute("data-tk");
+        if (tk) { selectedThreadKey = tk; drawSwimlane(); renderTopology(false); renderTree(); }
+      });
+      g.addEventListener("dblclick", function(ev) {
+        ev.stopPropagation();
+        var pid = parseInt(g.getAttribute("data-pid"), 10);
+        var tk = g.getAttribute("data-tk");
+        if (tk) { selectedThreadKey = tk; drawSwimlane(); renderTopology(false); renderTree(); }
+        topoFocusNode(isNaN(pid) ? null : pid, tk || null);
+      });
+      g.addEventListener("mouseenter", function() {
+        if (!hoverBox) return;
+        hoverBox.style.display = "block";
+        hoverBox.innerHTML =
+          "<div class='mono' style='display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:#fafafa;'>" +
+          "<span style='width:8px;height:8px;border-radius:999px;background:" + esc(g.getAttribute("data-hcol")) + ";display:inline-block;flex-shrink:0;'></span>" +
+          "<span>" + esc(g.getAttribute("data-htitle")) + "</span></div>" +
+          "<div class='mono' style='margin-top:4px;font-size:11px;color:#a1a1aa;word-break:break-all;'>" + esc(g.getAttribute("data-hsub")) + "</div>" +
+          "<div style='margin-top:4px;font-size:11.5px;color:#d4d4d8;line-height:1.45;'>" + esc(g.getAttribute("data-hdet")) + "</div>";
+      });
+      g.addEventListener("mouseleave", function() { if (hoverBox) hoverBox.style.display = "none"; });
     });
+
+    if (forceFit || !topoHasFitted) {
+      topoHasFitted = true;
+      topoFitView();
+    } else {
+      applyTopoTransform();
+    }
 
     var fpObj = placedProcs.find(function(pp) { return focusedProc && pp.proc.pid === focusedProc.pid; }) || placedProcs[0];
     if (foot && fpObj) {
@@ -1233,8 +1645,16 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
         "<span>" + esc(t("topoMemPattern")) + " <strong style='color:" + patCol + ";'>" + esc(fpObj.memPatLabel) + "</strong></span>" +
         "<button class='jump-btn' id='btnTopoMem'>" + esc(t("topoViewMem")) + " ↗</button></div>";
       var btm = document.getElementById("btnTopoMem");
-      if (btm) btm.addEventListener("click", function() { switchTab("memory"); });
+      if (btm) btm.addEventListener("click", function() { if (topoFullscreen) toggleTopoFullscreen(false); switchTab("memory"); });
     }
+  }
+
+  function toggleTopoFullscreen(nextVal) {
+    topoFullscreen = nextVal != null ? !!nextVal : !topoFullscreen;
+    var card = document.getElementById("topologyCard");
+    if (card) card.classList.toggle("fullscreen", topoFullscreen);
+    applyStaticI18n();
+    requestAnimationFrame(function() { topoFitView(); });
   }
 
   function stopPlayback() {
@@ -1515,7 +1935,94 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
     }
   });
   var chkTopoIdle = document.getElementById("chkTopoIdle");
-  if (chkTopoIdle) chkTopoIdle.addEventListener("change", function(e) { showTopoIdle = !!e.target.checked; renderTopology(); });
+  if (chkTopoIdle) chkTopoIdle.addEventListener("change", function(e) { showTopoIdle = !!e.target.checked; renderTopology(true); });
+  var chkTopoCompact = document.getElementById("chkTopoCompact");
+  if (chkTopoCompact) chkTopoCompact.addEventListener("change", function(e) { topoCompact = !!e.target.checked; renderTopology(true); });
+  var chkTopoLibs = document.getElementById("chkTopoLibs");
+  if (chkTopoLibs) chkTopoLibs.addEventListener("change", function(e) { showTopoLibs = !!e.target.checked; renderTopology(true); });
+
+  document.querySelectorAll("[data-tfilter]").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      topoFilterMode = btn.getAttribute("data-tfilter") || "all";
+      document.querySelectorAll("[data-tfilter]").forEach(function(b) { b.classList.toggle("active", b === btn); });
+      renderTopology(true);
+    });
+  });
+
+  var topoProcSel = document.getElementById("topoProcSelect");
+  if (topoProcSel) topoProcSel.addEventListener("change", function(e) {
+    var pid = parseInt(e.target.value, 10);
+    if (!pid) return;
+    topoFilterMode = "all";
+    document.querySelectorAll("[data-tfilter]").forEach(function(b) { b.classList.toggle("active", b.getAttribute("data-tfilter") === "all"); });
+    renderTopology(false);
+    topoFocusNode(pid, null);
+    e.target.value = "";
+  });
+
+  var btnTopoFs = document.getElementById("btnTopoFullscreen");
+  if (btnTopoFs) btnTopoFs.addEventListener("click", function() { toggleTopoFullscreen(); });
+  var btnZoomIn = document.getElementById("btnTopoZoomIn");
+  if (btnZoomIn) btnZoomIn.addEventListener("click", function() { var s = getTopoStageSize(); topoZoomAt(topoTf.scale * 1.22, s.w / 2, s.h / 2); });
+  var btnZoomOut = document.getElementById("btnTopoZoomOut");
+  if (btnZoomOut) btnZoomOut.addEventListener("click", function() { var s = getTopoStageSize(); topoZoomAt(topoTf.scale / 1.22, s.w / 2, s.h / 2); });
+  var btnZoomReset = document.getElementById("btnTopoZoomReset");
+  if (btnZoomReset) btnZoomReset.addEventListener("click", function() { var s = getTopoStageSize(); topoZoomAt(1, s.w / 2, s.h / 2); });
+  var btnTopoFit = document.getElementById("btnTopoFit");
+  if (btnTopoFit) btnTopoFit.addEventListener("click", function() { topoFitView(); });
+  var btnTopoFocus = document.getElementById("btnTopoFocus");
+  if (btnTopoFocus) btnTopoFocus.addEventListener("click", function() { topoFocusNode(null, selectedThreadKey); });
+
+  var topoStage = document.getElementById("topologyViewport");
+  if (topoStage) {
+    topoStage.addEventListener("wheel", function(e) {
+      e.preventDefault();
+      var r = topoStage.getBoundingClientRect();
+      var f = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+      topoZoomAt(topoTf.scale * f, e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+    topoStage.addEventListener("pointerdown", function(e) {
+      if (e.button !== 0 || (e.target.closest && e.target.closest("[data-topo-hud]"))) return;
+      topoPanState = { active: true, startX: e.clientX, startY: e.clientY, ox: topoTf.x, oy: topoTf.y, moved: false };
+      topoStage.classList.add("panning");
+      topoStage.setPointerCapture(e.pointerId);
+    });
+    topoStage.addEventListener("pointermove", function(e) {
+      if (!topoPanState.active) return;
+      var dx = e.clientX - topoPanState.startX, dy = e.clientY - topoPanState.startY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) topoPanState.moved = true;
+      topoTf.x = topoPanState.ox + dx;
+      topoTf.y = topoPanState.oy + dy;
+      applyTopoTransform();
+    });
+    var endPan = function(e) {
+      if (!topoPanState.active) return;
+      topoPanState.active = false;
+      topoStage.classList.remove("panning");
+      if (topoStage.hasPointerCapture(e.pointerId)) topoStage.releasePointerCapture(e.pointerId);
+    };
+    topoStage.addEventListener("pointerup", endPan);
+    topoStage.addEventListener("pointercancel", endPan);
+    topoStage.addEventListener("dblclick", function(e) {
+      if (e.target.closest && (e.target.closest("[data-topo-hud]") || e.target.closest(".topo-click"))) return;
+      var r = topoStage.getBoundingClientRect();
+      topoZoomAt(topoTf.scale * 1.35, e.clientX - r.left, e.clientY - r.top);
+    });
+  }
+
+  var chkFlameApp = document.getElementById("chkFlameAppOnly");
+  var chkHsLibs = document.getElementById("chkHotspotsShowLibs");
+  if (chkFlameApp) chkFlameApp.addEventListener("change", function(e) {
+    flameAppOnly = !!e.target.checked;
+    if (chkHsLibs) chkHsLibs.checked = !flameAppOnly;
+    renderFlamegraph();
+  });
+  if (chkHsLibs) chkHsLibs.addEventListener("change", function(e) {
+    flameAppOnly = !e.target.checked;
+    if (chkFlameApp) chkFlameApp.checked = flameAppOnly;
+    renderFlamegraph();
+  });
+
   window.addEventListener("mouseup", function() { dragging = false; });
   canvas.addEventListener("mousemove", function(e) {
     if (dragging) setIndex(xToIndex(e.clientX));
@@ -1526,7 +2033,8 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
       var th = THREADS[row];
       var entry = SNAPSHOTS[idx].th[th.key];
       if (entry) {
-        var topF = entry[1] && entry[1].length ? decodeFrame(entry[1][0]) : null;
+        var dec = (entry[1] || []).map(decodeFrame);
+        var topF = pickPrimaryUserFrame(dec);
         tooltip.style.display = "block";
         tooltip.style.left = Math.min(window.innerWidth - 370, e.clientX + 16) + "px";
         tooltip.style.top = Math.min(window.innerHeight - 110, e.clientY + 14) + "px";
@@ -1542,16 +2050,17 @@ HTML_REPORT_TEMPLATE = r"""<!doctype html>
   canvas.addEventListener("mouseleave", function() { tooltip.style.display = "none"; });
   window.addEventListener("keydown", function(e) {
     if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+    if (e.key === "Escape" && topoFullscreen) { toggleTopoFullscreen(false); return; }
     if (e.code === "Space") { e.preventDefault(); if (playing) stopPlayback(); else startPlayback(); }
     else if (e.code === "ArrowRight") { stopPlayback(); setIndex(currentIndex + 1); }
     else if (e.code === "ArrowLeft") { stopPlayback(); setIndex(currentIndex - 1); }
   });
-  window.addEventListener("resize", drawSwimlane);
+  window.addEventListener("resize", function() { drawSwimlane(); updateTopoMinimapRect(); });
 
   applyStaticI18n();
   renderHeroAndDiag();
   drawSwimlane();
-  renderTopology();
+  renderTopology(true);
   renderTree();
 })();
 </script>

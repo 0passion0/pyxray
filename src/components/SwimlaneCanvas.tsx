@@ -7,6 +7,7 @@ import {
   formatSec,
   getSwimlaneCellColor,
   getThreadStateLabel,
+  pickPrimaryUserFrame,
 } from '../utils/replayEngine';
 
 interface SwimlaneCanvasProps {
@@ -302,7 +303,8 @@ export function SwimlaneCanvas({
       setHoverInfo(null);
       return;
     }
-    const topFrame = entry[1].length > 0 ? decodeFrame(payload, entry[1][0]) : null;
+    const decodedFrames = entry[1].map((fid) => decodeFrame(payload, fid));
+    const primaryFrame = pickPrimaryUserFrame(decodedFrames);
     setHoverInfo({
       x: Math.min(window.innerWidth - 360, e.clientX + 16),
       y: Math.min(window.innerHeight - 110, e.clientY + 14),
@@ -310,7 +312,9 @@ export function SwimlaneCanvas({
       threadLabel: `#${th.pid} · ${th.name}`,
       stateLabel: getThreadStateLabel(entry[0], lang),
       stateColor: getSwimlaneCellColor(entry[0], entry[2]),
-      frameLabel: topFrame ? `${topFrame.func}()  ${topFrame.file}:${topFrame.line}` : t('idleWait'),
+      frameLabel: primaryFrame
+        ? `${primaryFrame.func}()  ${primaryFrame.file}:${primaryFrame.line}`
+        : t('idleWait'),
     });
   };
 
