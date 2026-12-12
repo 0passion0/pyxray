@@ -1,4 +1,4 @@
-"""Parser for `py-spy dump --nonblocking --idle --subprocesses` text output."""
+"""Parse structured py-spy dumps and legacy text fixtures."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ _PROCESS_RE = re.compile(r"^Process\s+(?P<pid>\d+):\s*(?P<cmd>.*)$")
 _THREAD_RE = re.compile(
     r"^Thread\s+(?P<tid>0x[0-9a-fA-F]+|\d+)\s+\((?P<status>[^)]+)\)(?::\s*\"(?P<name>[^\"]+)\")?"
 )
-_FRAME_RE = re.compile(r"^\s+(?P<func>.+?)\s+\((?P<file>[^:()]+):(?P<line>\d+)\)\s*$")
+_FRAME_RE = re.compile(r"^\s+(?P<func>.+?)\s+\((?P<file>.+):(?P<line>\d+)\)\s*$")
 
 
 def _parse_tid(raw: str) -> int:
@@ -94,4 +94,40 @@ def parse_pyspy_dump(
             current_frames.append(classify_frame(filename, func, line_no))
 
     _flush()
+    return threads
+
+
+def parse_pyspy_json(output, pid, framework):
+    import json
+
+    from pyxray.models import ThreadState
+
+    traces = json.loads(output)
+    if not isinstance(traces, list):
+        raise ValueError("Expected thread array")
+    threads = {}
+    for trace in traces:
+        if trace.get("pid") != pid:
+            continue
+        tid = int(trace.get("os_thread_id") or trace["thread_id"])
+        frames = [classify_frame(f["filename"], f["name"], int(f["line"])) for f in trace["frames"]]
+        name = trace.get("thread_name")
+        main = name == "MainThread" or tid == pid or (len(traces) == 1 and not name)
+        active = bool(trace.get("active"))
+        state = classify_thread_state(frames, main, framework, "R" if active else "S")
+        if not frames:
+            state = ThreadState.UNKNOWN
+        elif not active and state == ThreadState.CPU_RUNNING:
+            state = ThreadState.UNKNOWN
+        sample = ThreadSample(
+            pid,
+            tid,
+            name or ("MainThread" if main else f"Thread-{tid}"),
+            main,
+            state,
+            frames,
+            active,
+            "R" if active else "S",
+        )
+        threads[sample.key] = sample
     return threads

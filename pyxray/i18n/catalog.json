@@ -21,7 +21,8 @@
     "2": { "en": "Lock Wait", "zh": "锁等待" },
     "3": { "en": "Idle", "zh": "空闲Idle" },
     "4": { "en": "Suspected Stuck", "zh": "疑似卡死" },
-    "5": { "en": "Event Loop Blocked", "zh": "事件循环阻塞" }
+    "5": { "en": "Event Loop Blocked", "zh": "事件循环阻塞" },
+    "6": { "en": "Unknown", "zh": "未知" }
   },
   "loopLabels": {
     "5": { "en": "Blocked loop ↻", "zh": "阻塞循环 ↻" },
@@ -248,9 +249,9 @@
     "cliR3Title": "Record a Supervisor process group for 60s into a standalone HTML report",
     "cliR3Note": "Supports single programs and group:* wildcards, running framework and memory diagnostics before exporting.",
     "cliR4Title": "Attach by PID or command-line pattern fallback",
-    "cliR4Note": "Automatically includes all child workers and threads using py-spy --nonblocking --idle --subprocesses.",
+    "cliR4Note": "Automatically includes all child workers and threads using py-spy dump --nonblocking --json.",
     "arch01Title": "01. Strictly Non-Blocking Core",
-    "arch01Body": "Never edits app code, injects agents, or pauses processes (no gdb or sys.settrace). Wraps py-spy --nonblocking --idle --subprocesses paired with psutil / Linux /proc metrics.",
+    "arch01Body": "Never edits app code, injects agents, or pauses processes (no gdb or sys.settrace). Wraps py-spy dump --nonblocking --json paired with psutil / Linux /proc metrics.",
     "arch02Title": "02. String Interning & Frame Dedup",
     "arch02Body": "CompactEncoder interns all file paths, function names, and tags into global string/frame dictionaries—achieving >98% deduplication across 60s multi-process captures.",
     "arch03Title": "03. Framework & Memory Diagnostics",
@@ -493,9 +494,9 @@
     "cliR3Title": "按 Supervisor 进程组定向采样 60 秒并生成单文件 HTML",
     "cliR3Note": "兼容单程序与进程组通配符，采样结束后自动执行框架诊断并输出离线可打开的单文件 HTML。",
     "cliR4Title": "按主进程 PID 或命令行关键字兜底采样",
-    "cliR4Note": "自动包含全部子进程与线程，底层强制开启 py-spy --nonblocking --idle --subprocesses。",
+    "cliR4Note": "自动包含全部子进程与线程，底层强制开启 py-spy dump --nonblocking --json。",
     "arch01Title": "01. 绝对零侵入采样核心",
-    "arch01Body": "严禁修改业务代码、严禁注入探针或暂停进程（不使用 gdb / sys.settrace）。优先封装 py-spy --nonblocking --idle --subprocesses，结合 psutil / Linux /proc 采集 CPU、RSS、FD 与 TCP 连接数。",
+    "arch01Body": "严禁修改业务代码、严禁注入探针或暂停进程（不使用 gdb / sys.settrace）。优先封装 py-spy dump --nonblocking --json，结合 psutil / Linux /proc 采集 CPU、RSS、FD 与 TCP 连接数。",
     "arch02Title": "02. 字符串表与栈帧去重压缩",
     "arch02Body": "通过 CompactEncoder 将所有文件路径、函数名、标签编码为整数索引，并将调用栈帧去重至全局 frames[] 字典；60 秒多进程全量快照压缩率达 98%+，单文件 HTML 仅约 80 KB。",
     "arch03Title": "03. 框架专项规则引擎",

@@ -153,13 +153,8 @@ def read_process_memory_detail(pid: int, include_regions: bool = True) -> Option
     shared_mb = shared_clean + shared_dirty
     uss_mb = private_clean + private_dirty
     pss_mb = rollup.get("Pss", 0.0)
-    if pss_mb <= 0.0 and rss_mb > 0.0:
-        # Fallback if smaps_rollup unreadable due to permissions
-        anon_est = status_vals.get("RssAnon", rss_mb * 0.72)
-        file_est = status_vals.get("RssFile", rss_mb * 0.28)
-        uss_mb = anon_est
-        shared_mb = file_est
-        pss_mb = anon_est + file_est * 0.5
+    if not {"Pss", "Private_Clean", "Private_Dirty"} <= rollup.keys():
+        return None
 
     anon_mb = rollup.get("Anonymous", status_vals.get("RssAnon", private_dirty))
     file_backed_mb = max(0.0, rss_mb - anon_mb)

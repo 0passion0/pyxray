@@ -7,7 +7,7 @@ import { CATEGORY_COLORS, buildFlamegraphCells } from '../utils/replayEngine';
 
 interface FlamegraphViewProps {
   payload: PyXrayReportPayload;
-  onInspectFunction: (funcName: string) => void;
+  onInspectFunction: (file: string, funcName: string, line: number) => void;
 }
 
 export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewProps) {
@@ -17,7 +17,7 @@ export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewPro
 
   const { cells, maxDepth, totalSamples } = useMemo(
     () => buildFlamegraphCells(payload, rootFilter, lang, hideSystemLibs),
-    [payload, rootFilter, lang, hideSystemLibs]
+    [payload, rootFilter, lang, hideSystemLibs],
   );
 
   const visibleHotspots = useMemo(() => {
@@ -76,9 +76,7 @@ export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewPro
 
         <div className="overflow-x-auto bg-[#0A0A0D] p-4">
           {totalSamples === 0 ? (
-            <div className="py-12 text-center text-xs text-zinc-500">
-              {t('flameEmpty')}
-            </div>
+            <div className="py-12 text-center text-xs text-zinc-500">{t('flameEmpty')}</div>
           ) : (
             <svg
               viewBox={`0 0 ${svgW} ${svgH}`}
@@ -90,10 +88,7 @@ export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewPro
                 const x = (cell.xPct / 100) * svgW;
                 const w = Math.max(3, (cell.wPct / 100) * svgW - 2);
                 const y = svgH - (cell.depth + 1) * rowH - 6;
-                const fill =
-                  cell.depth === 0
-                    ? '#18181B'
-                    : CATEGORY_COLORS[cell.category] ?? '#3F3F46';
+                const fill = cell.depth === 0 ? '#18181B' : (CATEGORY_COLORS[cell.category] ?? '#3F3F46');
                 const maxChars = Math.floor((w - 14) / 7.8);
                 const label =
                   maxChars >= 5
@@ -106,7 +101,10 @@ export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewPro
                   <g
                     key={cell.key}
                     onClick={() => {
-                      if (cell.func) setRootFilter(cell.func);
+                      if (cell.func) {
+                        setRootFilter(cell.func);
+                        onInspectFunction(cell.file, cell.func, cell.line);
+                      }
                     }}
                     className="cursor-pointer transition-opacity hover:opacity-90"
                   >
@@ -144,12 +142,8 @@ export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewPro
       <section className="surface-card rounded-xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-zinc-100">
-              {t('hotspotsTitle')}
-            </h2>
-            {hideSystemLibs && (
-              <p className="text-xs text-zinc-500 mt-0.5">{t('hotspotsAppFocused')}</p>
-            )}
+            <h2 className="text-sm font-semibold text-zinc-100">{t('hotspotsTitle')}</h2>
+            {hideSystemLibs && <p className="text-xs text-zinc-500 mt-0.5">{t('hotspotsAppFocused')}</p>}
           </div>
           <label className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer select-none whitespace-nowrap">
             <input
@@ -183,10 +177,15 @@ export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewPro
                 </tr>
               ) : (
                 visibleHotspots.map((h) => (
-                  <tr key={`${h.file}:${h.func}:${h.line}`} className="hover:bg-white/[0.02] transition-colors">
+                  <tr
+                    key={`${h.file}:${h.func}:${h.line}`}
+                    className="hover:bg-white/[0.02] transition-colors"
+                  >
                     <td className="py-3 pl-5 pr-4 font-mono">
                       <div className="font-semibold text-zinc-100">{h.func}()</div>
-                      <div className="text-zinc-500 text-[11px]">{h.file}:{h.line}</div>
+                      <div className="text-zinc-500 text-[11px]">
+                        {h.file}:{h.line}
+                      </div>
                     </td>
                     <td className="py-3 px-4 text-zinc-400 whitespace-nowrap">
                       {tSubTag(lang, h.subTag || h.category)}
@@ -213,7 +212,7 @@ export function FlamegraphView({ payload, onInspectFunction }: FlamegraphViewPro
                     <td className="py-3 pl-4 pr-5 text-right whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={() => onInspectFunction(h.func)}
+                        onClick={() => onInspectFunction(h.file, h.func, h.line)}
                         className="inline-flex items-center gap-0.5 text-zinc-300 hover:text-white cursor-pointer"
                       >
                         {t('btnInspect')}

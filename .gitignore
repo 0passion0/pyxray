@@ -26,6 +26,10 @@ reports/live_*.json
 reports/e2e_*.html
 reports/e2e_*.json
 reports/*.tmp
+reports/capture_*.json
+pyxray_*.html
+pyxray_*.json
+*.whl
 .playwright-cli/
 
 # Environment & Secrets

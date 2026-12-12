@@ -21,6 +21,11 @@ export interface ReportMeta {
   totalThreadCount: number;
   samplerBackend: string;
   compressionStats: CompressionStats;
+  demo?: boolean;
+  platform?: string;
+  redacted?: boolean;
+  quality?: { dropped: number; partial: number; stackSamples: number };
+  capabilities?: Record<string, boolean>;
 }
 
 export interface ProcessNode {
@@ -42,14 +47,15 @@ export interface ThreadNode {
 
 /** [cpuPct, rssMb, numThreads, openFds, tcpConns, statusCode, pssMb?, ussMb?] */
 export type CompactProcessMetrics = [
+  number | null,
   number,
   number,
-  number,
-  number,
-  number,
+  number | null,
+  number | null,
   string,
-  number?,
-  number?,
+  (number | null)?,
+  (number | null)?,
+  (number | null)?,
 ];
 
 /** [stateCode, frameIds[], dominantCategoryCode] */
@@ -58,6 +64,8 @@ export type CompactThreadEntry = [number, number[], number];
 export interface CompactSnapshot {
   t: number;
   ts: number;
+  sources?: Record<string, string>;
+  quality?: { elapsedMs: number; dropped: number; errors: string[] };
   p: Record<string, CompactProcessMetrics>;
   th: Record<string, CompactThreadEntry>;
 }
@@ -71,6 +79,14 @@ export interface DiagnosticFinding {
   title: string;
   detail: string;
   suggestion: string;
+  evidence?: {
+    start: number;
+    end: number;
+    index: number;
+    frameId?: number;
+    intervals?: number[][];
+    kind: string;
+  };
   affectedPid: number | null;
   affectedThread: string | null;
   ratioPct: number;
@@ -91,7 +107,7 @@ export interface HotspotItem {
 }
 
 export interface DiagnosticSummary {
-  healthLevel: 'healthy' | 'warning' | 'critical';
+  healthLevel: 'healthy' | 'warning' | 'critical' | 'unknown';
   summaryHeadline: string;
   plainSummary: string;
   findings: DiagnosticFinding[];
@@ -99,97 +115,37 @@ export interface DiagnosticSummary {
   i18n?: BilingualFields;
 }
 
-export interface MemorySummary {
-  totalRssMb: number;
-  realPssMb: number;
-  totalUssMb: number;
-  sharedCowSavedMb: number;
-  rssInflationPct: number;
-  anonMb: number;
-  fileBackedMb: number;
-  swapMb: number;
-  windowDeltaMb: number;
-  growthRateMbPerMin: number;
-  cowEfficiencyPct: number;
-  duplicateWasteMb: number;
-  accumulationMb: number;
-  dominantPattern: string;
-  verdictHeadline: string;
-  verdictDetail: string;
-  dataSource: string;
-  i18n?: BilingualFields;
-}
-
 export interface ProcessMemoryRow {
   pid: number;
-  role: string;
-  cmdline: string;
   rssMb: number;
-  pssMb: number;
-  ussMb: number;
-  sharedMb: number;
-  privateDirtyMb: number;
-  anonMb: number;
-  fileBackedMb: number;
-  swapMb: number;
-  startRssMb: number;
-  endRssMb: number;
+  pssMb: number | null;
+  ussMb: number | null;
+  regions?: [string, string, number, number][];
+  regionIndex?: number;
+  sharedMb: number | null;
+  deltaMb: number;
+  peakIndex?: number;
   peakRssMb: number;
-  deltaMb: number;
-  growthRateMbPerMin: number;
-  cowRatioPct: number;
-  openFds: number;
-  tcpConns: number;
-  numThreads: number;
   patternCode: string;
-  patternLabel: string;
+  patternLabel?: string;
   i18n?: BilingualFields;
 }
-
-export interface MemoryCategoryItem {
-  name: string;
-  sizeMb: number;
-  pct: number;
-  patternCode: string;
-  color: string;
-  description: string;
-  i18n?: BilingualFields;
-}
-
-export interface MemoryConsumerItem {
-  id: string;
-  name: string;
-  location: string;
-  owner: string;
-  sizeMb: number;
-  deltaMb: number;
-  pct: number;
-  patternCode: string;
-  patternLabel: string;
-  evidence: string;
-  suggestion: string;
-  i18n?: BilingualFields;
-}
-
-export interface MemoryTimelinePoint {
-  snapIdx: number;
-  t: number;
-  rssMb: number;
-  pssMb: number;
-  ussMb: number;
-  byPid: Record<string, number>;
-}
-
 export interface MemoryProfile {
-  summary: MemorySummary;
+  summary: { sharingHypothesis?: boolean; windowDeltaMb: number | null };
   processes: ProcessMemoryRow[];
-  categories: MemoryCategoryItem[];
-  consumers: MemoryConsumerItem[];
-  timeline: MemoryTimelinePoint[];
+  timeline: {
+    snapIdx: number;
+    t: number;
+    rssMb: number | null;
+    pssMb: number | null;
+    ussMb: number | null;
+    byPid: Record<string, number>;
+  }[];
 }
 
 export interface PyXrayReportPayload {
   schemaVersion: string;
+  sources?: Record<string, string>;
   meta: ReportMeta;
   strings: string[];
   /** [fileIdx, funcIdx, line, categoryCode, subTagIdx] */
@@ -203,16 +159,10 @@ export interface PyXrayReportPayload {
 
 export interface ReportListItem {
   id: string;
-  serviceName: string;
-  framework: string;
-  discoveryMode: string;
-  durationSec: number;
-  totalSnapshots: number;
-  processCount: number;
-  healthLevel: 'healthy' | 'warning' | 'critical';
-  htmlBytes: number;
-  isLiveCapture: boolean;
-  mtimeMs: number;
+  meta: ReportMeta;
+  health: DiagnosticSummary['healthLevel'];
+  size: number;
+  mtime: number;
 }
 
 export interface DiscoveredServiceItem {
@@ -225,27 +175,27 @@ export interface DiscoveredServiceItem {
   serverType: string;
   cmdline: string;
   pids: number[];
-}
-
-export interface EnvIssueItem {
-  code: string;
-  severity: 'error' | 'warning';
-  title: string;
-  explanation: string;
-  fixCommand: string;
-  i18n?: BilingualFields;
+  created?: number;
 }
 
 export interface EnvCheckResult {
   pyspyPath: string | null;
   hasPsutil: boolean;
-  hasRich: boolean;
-  hasTyper: boolean;
-  isRoot: boolean;
-  hasCapSysPtrace: boolean;
-  ptraceScope: number | null;
+  platform: string;
+  roots: string[];
   readyForPyspy: boolean;
-  issues: EnvIssueItem[];
+  hasCapSysPtrace?: boolean;
+  ptraceScope?: number;
+}
+
+export interface Session {
+  id: string;
+  pid: number;
+  running: boolean;
+  remaining: number | null;
+  saving: boolean;
+  error: string | null;
+  reportId: string | null;
 }
 
 export interface DecodedFrame {

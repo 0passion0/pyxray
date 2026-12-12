@@ -1,32 +1,38 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyxray"
-version = "0.1.0"
+version = "1.0.0"
 description = "Production-grade, non-intrusive real-time Python runtime diagnostics and interactive HTML replay tool."
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "Apache-2.0"
 requires-python = ">=3.10"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: System Administrators",
-    "License :: OSI Approved :: Apache Software License",
     "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: System :: Monitoring",
 ]
 dependencies = [
-    "psutil>=5.9.0",
-    "py-spy>=0.3.14",
-    "rich>=13.7.0",
-    "typer>=0.12.0",
+    "psutil>=6.0,<8",
+    "py-spy>=0.4.1",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "websockets>=13",
 ]
+
+[project.optional-dependencies]
+test = ["httpx>=0.27", "build>=1.2"]
+browser = ["playwright>=1.49"]
 
 [project.scripts]
 pyxray = "pyxray.cli:main"
@@ -35,4 +41,14 @@ pyxray = "pyxray.cli:main"
 include = ["pyxray*"]
 
 [tool.setuptools.package-data]
-pyxray = ["i18n/*.json"]
+pyxray = ["i18n/*.json", "static/*.js", "static/*.css", "static/*.png"]
+
+[tool.ruff]
+line-length = 108
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/check_studio.py" = ["E402"]

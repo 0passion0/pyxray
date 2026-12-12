@@ -8,7 +8,7 @@ import unittest
 
 from pyxray.analyzer.rules import analyze_snapshots
 from pyxray.demo_presets import build_django_60s_snapshots, build_fastapi_60s_snapshots
-from pyxray.discovery.procfs import RawProcess, build_process_tree, detect_framework_and_server
+from pyxray.discovery.procfs import RawProcess
 from pyxray.discovery.supervisor import (
     discover_supervisor_program,
     match_supervisor_entries,
@@ -18,7 +18,6 @@ from pyxray.discovery.systemd import discover_systemd_service, parse_systemctl_s
 from pyxray.models import (
     FrameCategory,
     SnapshotRingBuffer,
-    StackFrame,
     build_compact_payload,
 )
 from pyxray.report.generator import generate_html_report
@@ -137,9 +136,14 @@ Thread 20421 (idle): "AnyIO-Worker-1"
             )
             with open(out_html, "r", encoding="utf-8") as f:
                 content = f.read()
-            self.assertNotIn("https://", content)
-            self.assertNotIn("http://", content)
-            self.assertIn("id=\"pyxray-data\"", content)
+            # React's SVG XML namespaces and Tailwind's license include inert URLs.
+            # User source can also contain URLs. Check actual resources instead.
+            self.assertNotRegex(
+                content, r'(?i)<(?:link|script|img|iframe)\b[^>]*(?:src|href)=["\x27](?!data:)'
+            )
+            self.assertNotRegex(content, r'(?i)url\(["\x27]?https?://')
+            self.assertIn("default-src 'none'", content)
+            self.assertIn('id="pyxray-data"', content)
             self.assertIn("swimlaneCanvas", content)
 
     def test_env_check_graceful_chinese_diagnostics(self) -> None:
@@ -198,7 +202,8 @@ Shared_Clean:       7936 kB
         dj_snaps = build_django_60s_snapshots(1_700_000_000_000)
         dj_mem, _ = analyze_memory_profile(dj_snaps, "Django / WSGI", "gunicorn")
         self.assertTrue(any(c["patternCode"] == "duplicate_definition" for c in dj_mem["consumers"]))
-        self.assertGreater(dj_mem["summary"]["duplicateWasteMb"], 20.0)
+        self.assertIsNone(dj_mem["summary"]["duplicateWasteMb"])
+        self.assertTrue(dj_mem["summary"]["sharingHypothesis"])
 
 
 if __name__ == "__main__":

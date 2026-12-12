@@ -1,11 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import {
-  LANG_STORAGE_KEY,
-  getInitialLang,
-  pickText,
-  t as translate,
-  type Lang,
-} from './i18n';
+import { LANG_STORAGE_KEY, getInitialLang, pickText, t as translate, type Lang } from './i18n';
 import type { BilingualFields } from '../types/pyxray';
 
 interface I18nContextValue {
@@ -16,7 +10,7 @@ interface I18nContextValue {
   pick: <T extends { i18n?: BilingualFields }>(
     obj: T | null | undefined,
     field: string,
-    fallback?: string
+    fallback?: string,
   ) => string;
 }
 
@@ -28,39 +22,31 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
     document.title = translate(lang, 'appTitle');
-    try {
-      window.localStorage.setItem(LANG_STORAGE_KEY, lang);
-    } catch {
-      // ignore storage failure in restricted frames
-    }
   }, [lang]);
 
   const setLang = useCallback((next: Lang) => {
     setLangState(next);
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, next);
+    } catch {
+      // ignore storage failure in restricted frames
+    }
   }, []);
-
-  const toggleLang = useCallback(() => {
-    setLangState((prev) => (prev === 'en' ? 'zh' : 'en'));
-  }, []);
+  const toggleLang = useCallback(() => setLang(lang === 'en' ? 'zh' : 'en'), [lang, setLang]);
 
   const t = useCallback(
     (key: string, vars?: Record<string, string | number>) => translate(lang, key, vars),
-    [lang]
+    [lang],
   );
 
   const pick = useCallback(
-    <T extends { i18n?: BilingualFields }>(
-      obj: T | null | undefined,
-      field: string,
-      fallback = ''
-    ) => pickText(lang, obj, field, fallback),
-    [lang]
+    <T extends { i18n?: BilingualFields }>(obj: T | null | undefined, field: string, fallback = '') =>
+      pickText(lang, obj, field, fallback),
+    [lang],
   );
 
   return (
-    <I18nContext.Provider value={{ lang, setLang, toggleLang, t, pick }}>
-      {children}
-    </I18nContext.Provider>
+    <I18nContext.Provider value={{ lang, setLang, toggleLang, t, pick }}>{children}</I18nContext.Provider>
   );
 }
 

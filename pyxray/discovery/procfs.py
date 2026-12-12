@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import os
+import re
 import time
+from dataclasses import dataclass
 from typing import Dict, List, Optional, Set, Tuple
 
 from pyxray.discovery.memory import read_process_memory_detail
@@ -31,6 +32,9 @@ class RawProcess:
     open_fds: int = 0
     tcp_conns: int = 0
     cpu_time_sec: float = 0.0
+    created: float = 0
+    argv: tuple[str, ...] = ()
+    metrics_available: bool = True
 
 
 @dataclass
@@ -43,7 +47,9 @@ class RawThreadInfo:
     cpu_time_sec: float
 
 
-def detect_framework_and_server(cmdline: str, child_cmdlines: Optional[List[str]] = None) -> Tuple[str, str]:
+def detect_framework_and_server(
+    cmdline: str, child_cmdlines: Optional[List[str]] = None
+) -> Tuple[str, str]:
     """Identify Python web framework and WSGI/ASGI server from command lines."""
     combined = " ".join([cmdline] + (child_cmdlines or [])).lower()
 
@@ -59,7 +65,9 @@ def detect_framework_and_server(cmdline: str, child_cmdlines: Optional[List[str]
     elif "celery" in combined:
         server = "celery"
 
-    if any(k in combined for k in ("fastapi", "uvicorn", "hypercorn", "starlette", "asgi", "target_fastapi")):
+    if any(
+        k in combined for k in ("fastapi", "uvicorn", "hypercorn", "starlette", "asgi", "target_fastapi")
+    ):
         return "FastAPI / ASGI", server if server != "python" else "uvicorn"
     if any(k in combined for k in ("django", "manage.py", "wsgi", "gunicorn", "uwsgi", "target_django")):
         return "Django / WSGI", server if server != "python" else "gunicorn"
@@ -73,20 +81,14 @@ def detect_framework_and_server(cmdline: str, child_cmdlines: Optional[List[str]
 
 
 def is_python_cmdline(cmdline: str, name: str = "") -> bool:
-    low = f"{name} {cmdline}".lower()
+    exe = (cmdline.split() or [""])[0].strip('"').replace("\\", "/").split("/")[-1]
     return any(
-        tok in low
-        for tok in (
-            "python",
-            "gunicorn",
-            "uvicorn",
-            "celery",
-            "hypercorn",
-            "uwsgi",
-            "django",
-            "fastapi",
-            "flask",
+        re.match(
+            r"^(?:pythonw?(?:[\d.]+)?|pypy\d*|gunicorn|uvicorn|celery|hypercorn|uwsgi|flask)(?:\.exe|:|\s|$)",
+            x,
+            re.I,
         )
+        for x in (name, exe)
     )
 
 
@@ -123,22 +125,6 @@ def _read_proc_raw(pid: int) -> Optional[RawProcess]:
     raw_cmd = _read_text(f"/proc/{pid}/cmdline")
     cmdline = " ".join(part for part in raw_cmd.split("\x00") if part).strip() or name
 
-    open_fds = 0
-    tcp_conns = 0
-    fd_dir = f"/proc/{pid}/fd"
-    try:
-        entries = os.listdir(fd_dir)
-        open_fds = len(entries)
-        for fd in entries:
-            try:
-                target = os.readlink(os.path.join(fd_dir, fd))
-                if target.startswith("socket:"):
-                    tcp_conns += 1
-            except OSError:
-                continue
-    except OSError:
-        pass
-
     return RawProcess(
         pid=pid,
         ppid=ppid,
@@ -147,21 +133,66 @@ def _read_proc_raw(pid: int) -> Optional[RawProcess]:
         status=status,
         rss_mb=rss_mb,
         num_threads=num_threads,
-        open_fds=open_fds,
-        tcp_conns=tcp_conns,
+        created=float(rest[19]),
+        argv=tuple(raw_cmd.rstrip("\x00").split("\x00")),
         cpu_time_sec=cpu_time_sec,
     )
 
 
-def scan_all_processes() -> Dict[int, RawProcess]:
+def scan_all_processes(root_pid=None) -> Dict[int, RawProcess]:
     """Scan all accessible host processes via psutil or /proc fallback."""
     procs: Dict[int, RawProcess] = {}
     if psutil is not None:
-        for p in psutil.process_iter(
-            ["pid", "ppid", "name", "cmdline", "status", "memory_info", "num_threads", "cpu_times"]
-        ):
+        attrs = [
+            "pid",
+            "ppid",
+            "name",
+            "cmdline",
+            "status",
+            "memory_info",
+            "num_threads",
+            "cpu_times",
+            "create_time",
+        ]
+        if isinstance(root_pid, tuple):
+            # One lightweight parent index for multiple independent workers.
+            children = {}
+            for row in psutil.process_iter(["ppid"]):
+                children.setdefault(row.info["ppid"], []).append(row.pid)
+            queue = list(root_pid)
+            seen = set()
+            processes = []
+            for pid in queue:
+                if pid in seen:
+                    continue
+                seen.add(pid)
+                try:
+                    processes.append(psutil.Process(pid))
+                except psutil.Error:
+                    continue
+                queue.extend(children.get(pid, ()))
+        elif root_pid is not None:
             try:
-                info = p.info
+                root = psutil.Process(root_pid)
+                processes = [root, *root.children(recursive=True)]
+            except psutil.Error:
+                return {}
+        else:
+            processes = psutil.process_iter(["name", "ppid"])
+        for p in processes:
+            try:
+                if root_pid is None and os.name == "nt" and not is_python_cmdline("", p.info["name"] or ""):
+                    # Keep native launchers in the parent index without fetching
+                    # their arguments or collecting unrelated process metrics.
+                    procs[p.pid] = RawProcess(
+                        p.pid, p.info["ppid"] or 0, p.info["name"] or "", "", metrics_available=False
+                    )
+                    continue
+                info = p.as_dict(
+                    attrs=attrs
+                    if root_pid is not None
+                    else ["pid", "ppid", "name", "cmdline", "create_time"]
+                )
                 pid = int(info["pid"])
                 cmdline_list = info.get("cmdline") or []
                 cmdline = " ".join(cmdline_list).strip() or (info.get("name") or "")
@@ -169,16 +200,6 @@ def scan_all_processes() -> Dict[int, RawProcess]:
                 rss_mb = (mem.rss / (1024.0 * 1024.0)) if mem else 0.0
                 ct = info.get("cpu_times")
                 cpu_time = (ct.user + ct.system) if ct else 0.0
-                open_fds = 0
-                tcp_conns = 0
-                try:
-                    open_fds = p.num_fds()
-                except Exception:
-                    pass
-                try:
-                    tcp_conns = len(p.net_connections(kind="inet"))
-                except Exception:
-                    pass
                 procs[pid] = RawProcess(
                     pid=pid,
                     ppid=int(info.get("ppid") or 0),
@@ -187,11 +208,12 @@ def scan_all_processes() -> Dict[int, RawProcess]:
                     status=str(info.get("status") or "S")[:1].upper(),
                     rss_mb=rss_mb,
                     num_threads=int(info.get("num_threads") or 1),
-                    open_fds=open_fds,
-                    tcp_conns=tcp_conns,
+                    created=float(info.get("create_time") or 0),
+                    argv=tuple(cmdline_list),
+                    metrics_available=bool(mem and ct and info.get("num_threads") is not None),
                     cpu_time_sec=cpu_time,
                 )
-            except Exception:
+            except (psutil.Error, OSError, ValueError, TypeError):
                 continue
         return procs
 
@@ -302,7 +324,9 @@ def build_process_tree(
         rp = all_procs[pid]
         depth = depths.get(pid, 0)
         low_cmd = rp.cmdline.lower()
-        if depth == 0 and (has_children or "master" in low_cmd or "gunicorn" in low_cmd or "uvicorn" in low_cmd):
+        if depth == 0 and (
+            has_children or "master" in low_cmd or "gunicorn" in low_cmd or "uvicorn" in low_cmd
+        ):
             role = "Master"
             w_idx = None
         elif depth == 1 or "worker" in low_cmd:
@@ -324,6 +348,8 @@ def build_process_tree(
             cmdline=rp.cmdline,
             framework=framework,
             worker_index=w_idx,
+            created=rp.created,
+            argv=rp.argv,
         )
     return result
 
@@ -332,40 +358,75 @@ class ProcessMetricsTracker:
     """Computes live CPU% deltas and OS resource metrics per PID across sampling ticks."""
 
     def __init__(self) -> None:
-        self._prev_cpu: Dict[int, Tuple[float, float]] = {}  # pid -> (cpu_time_sec, monotonic_ts)
+        self._regions_at = {}
+        self._prev_cpu: Dict[
+            tuple[int, float], Tuple[float, float]
+        ] = {}  # pid -> (cpu_time_sec, monotonic_ts)
 
-    def collect(self, pids: List[int]) -> Dict[int, ProcessMetrics]:
+    def collect(self, pids, all_procs):
         now = time.monotonic()
-        all_procs = scan_all_processes()
-        metrics: Dict[int, ProcessMetrics] = {}
-
+        metrics = {}
+        prev, self._prev_cpu = self._prev_cpu, {}
         for pid in pids:
-            rp = all_procs.get(pid)
-            if rp is None:
+            rp = all_procs[pid]
+            if not rp.metrics_available:
                 continue
-            cpu_pct = 0.0
-            prev = self._prev_cpu.get(pid)
-            if prev is not None:
-                dt = max(0.05, now - prev[1])
-                dc = max(0.0, rp.cpu_time_sec - prev[0])
-                cpu_pct = min(100.0 * max(1, os.cpu_count() or 1), (dc / dt) * 100.0)
-            self._prev_cpu[pid] = (rp.cpu_time_sec, now)
-
-            mem_detail = read_process_memory_detail(pid, include_regions=False)
-            pss_mb = mem_detail.pss_mb if mem_detail and mem_detail.pss_mb > 0 else rp.rss_mb
-            uss_mb = mem_detail.uss_mb if mem_detail and mem_detail.uss_mb > 0 else rp.rss_mb
-            shared_mb = mem_detail.shared_mb if mem_detail else 0.0
-
-            metrics[pid] = ProcessMetrics(
-                pid=pid,
-                cpu_pct=round(cpu_pct, 1),
-                rss_mb=round(rp.rss_mb, 1),
-                num_threads=rp.num_threads,
-                open_fds=rp.open_fds,
-                tcp_conns=rp.tcp_conns,
-                status=rp.status,
-                pss_mb=round(pss_mb, 1),
-                uss_mb=round(uss_mb, 1),
-                shared_mb=round(shared_mb, 1),
+            identity = (pid, rp.created)
+            sec, start = prev.get(identity, (rp.cpu_time_sec, now))
+            cpu = (
+                round(max(0, rp.cpu_time_sec - sec) * 100 / max(0.01, now - start), 1)
+                if identity in prev
+                else None
             )
+            self._prev_cpu[identity] = (rp.cpu_time_sec, now)
+            fds = tcp = pss = uss = shared = None
+            regions = ()
+            if os.name != "nt":
+                # Full smaps is substantially more expensive than smaps_rollup.
+                inspect = identity not in self._regions_at or now - self._regions_at[identity] >= 10
+                if inspect:
+                    self._regions_at[identity] = now
+                detail = read_process_memory_detail(pid, include_regions=inspect)
+                if detail:
+                    pss, uss, shared = detail.pss_mb, detail.uss_mb, detail.shared_mb
+                    regions = tuple((r.name, r.category, r.pss_mb, r.rss_mb) for r in detail.regions)
+            if psutil:
+                try:
+                    proc = psutil.Process(pid)
+                    if rp.created and proc.create_time() != rp.created:
+                        continue
+                except psutil.Error:
+                    continue
+                try:
+                    fds = proc.num_handles() if os.name == "nt" else proc.num_fds()
+                except (psutil.Error, OSError):
+                    pass
+                try:
+                    tcp = len(proc.net_connections(kind="tcp"))
+                except (psutil.Error, OSError):
+                    pass
+                if os.name == "nt":
+                    try:
+                        uss = round(proc.memory_full_info().uss / 1048576, 2)
+                    except (psutil.Error, OSError, AttributeError):
+                        pass
+            else:
+                try:
+                    fds = len(os.listdir(f"/proc/{pid}/fd"))
+                except OSError:
+                    pass
+            metrics[pid] = ProcessMetrics(
+                pid,
+                cpu,
+                round(rp.rss_mb, 2),
+                rp.num_threads,
+                fds,
+                tcp,
+                rp.status,
+                pss,
+                uss,
+                shared,
+                regions,
+            )
+        self._regions_at = {k: t for k, t in self._regions_at.items() if k in self._prev_cpu}
         return metrics

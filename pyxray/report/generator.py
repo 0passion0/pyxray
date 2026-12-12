@@ -1,125 +1,164 @@
-"""Report generator that compresses snapshots and writes a single-file interactive HTML report."""
+"""Encode captured evidence, including source versions, without touching the target."""
 
-from __future__ import annotations
-
+import copy
 import html
 import json
 import os
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from pyxray.analyzer.memory_rules import analyze_memory_profile
-from pyxray.analyzer.rules import analyze_snapshots
-from pyxray.i18n import catalog_json_for_html
-from pyxray.models import Snapshot, build_compact_payload
-from pyxray.report.template import HTML_REPORT_TEMPLATE
+from pyxray.analyzer.rules import analyze_snapshots, summarize
+from pyxray.models import build_compact_payload
+
+STATIC = Path(__file__).resolve().parents[1] / "static"
+WARNING = {
+    "zh": "完整报告可能包含业务源码、主机名、路径、启动密码、令牌及密钥。仅限可信内部使用。",
+    "en": "Full reports may include source files, hostnames, paths, passwords, tokens and keys in startup arguments. Trusted internal use only.",
+}
 
 
-def _safe_json_for_script(payload: Dict[str, Any]) -> str:
-    """Serialize JSON safely for inline <script> tags, neutralizing </script> and line separators."""
-    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    return (
-        raw.replace("&", "\\u0026")
-        .replace("<", "\\u003c")
-        .replace(">", "\\u003e")
-        .replace("\u2028", "\\u2028")
-        .replace("\u2029", "\\u2029")
-    )
+def _safe_json_for_script(data):
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return raw.translate({ord(c): f"\\u{ord(c):04x}" for c in "<>&\u2028\u2029"})
 
 
 def serialize_report_json(
-    snapshots: List[Snapshot],
-    service_name: str,
-    discovery_mode: str,
-    framework: str,
-    server_type: str,
-    sample_interval_ms: int,
-    sampler_backend: str,
-    stuck_threshold_sec: float = 5.0,
-) -> Dict[str, Any]:
-    """Run diagnostic + memory forensics analysis and encode snapshots into the compact interned payload."""
-    diag = analyze_snapshots(
-        snapshots=snapshots,
-        framework=framework,
-        server_type=server_type,
-        stuck_threshold_sec=stuck_threshold_sec,
+    snapshots,
+    service_name,
+    discovery_mode,
+    framework,
+    server_type,
+    sample_interval_ms,
+    sampler_backend,
+    stuck_threshold_sec=5.0,
+):
+    diag = analyze_snapshots(snapshots, framework, server_type, stuck_threshold_sec)
+    memory, extra = analyze_memory_profile(snapshots, framework, server_type)
+    if extra:
+        diag = summarize(
+            diag.findings + extra,
+            any(t.frames for s in snapshots for t in s.threads.values()),
+            diag.hotspots,
+        )
+    data = build_compact_payload(
+        snapshots,
+        diag,
+        service_name,
+        discovery_mode,
+        framework,
+        server_type,
+        sample_interval_ms,
+        sampler_backend,
+        memory_profile=memory,
     )
-    mem_profile, mem_findings = analyze_memory_profile(
-        snapshots=snapshots,
-        framework=framework,
-        server_type=server_type,
-    )
-    if mem_findings:
-        # Remove healthy baseline card if real memory alerts exist
-        diag.findings = [f for f in diag.findings if f.category != "healthy"] + mem_findings
-        sev_rank = {"critical": 0, "warning": 1, "info": 2}
-        diag.findings.sort(key=lambda f: (sev_rank.get(f.severity, 9), -f.ratio_pct))
-        if any(f.severity == "critical" for f in diag.findings):
-            diag.health_level = "critical"
-        elif any(f.severity == "warning" for f in diag.findings) and diag.health_level == "healthy":
-            diag.health_level = "warning"
+    frame_lookup = {
+        (data["strings"][a], data["strings"][b], line): idx
+        for idx, (a, b, line, *_) in enumerate(data["frames"])
+    }
+    for item in data["diagnostics"]["findings"]:
+        evidence = item["evidence"]
+        if "frame" in evidence:
+            evidence["frameId"] = frame_lookup[tuple(evidence.pop("frame"))]
+    if data["meta"]["demo"]:
+        data["meta"].update(
+            hostname="demo", platform="demo", samplerBackend="simulation", pythonVersion="simulated"
+        )
+    return data
 
-    return build_compact_payload(
-        snapshots=snapshots,
-        diagnostics=diag,
-        service_name=service_name,
-        discovery_mode=discovery_mode,
-        framework=framework,
-        server_type=server_type,
-        sample_interval_ms=sample_interval_ms,
-        sampler_backend=sampler_backend,
-        memory_profile=mem_profile,
+
+def engine_report(engine, snaps=None, threshold=5.0):
+    t = engine.target
+    return serialize_report_json(
+        engine.ring_buffer.snapshot_copy() if snaps is None else snaps,
+        t.service_name,
+        t.discovery_mode,
+        t.framework,
+        t.server_type,
+        engine.interval_ms,
+        engine.backend_label,
+        threshold,
     )
 
 
-def render_html_from_payload(payload: Dict[str, Any]) -> str:
-    """Inject a compact report payload & shared i18n catalog into the zero-CDN standalone HTML template."""
-    title = html.escape(str(payload.get("meta", {}).get("serviceName", "Python Service")))
-    safe_json = _safe_json_for_script(payload)
-    return (
-        HTML_REPORT_TEMPLATE.replace("__TITLE__", title)
-        .replace("__I18N_JSON__", catalog_json_for_html())
-        .replace("__PAYLOAD_JSON__", safe_json)
-    )
+def redacted(data):
+    """Remove entire source and argument fields, including legacy copies in memory rows."""
+    result = copy.deepcopy(data)
+    result["sources"] = {}
+    result["meta"].update(hostname="[hidden]", serviceName="Python", redacted=True)
+    for snap in result["snapshots"]:
+        snap.pop("sources", None)
+    for proc in [*result["processes"], *(result.get("memory") or {}).get("processes", [])]:
+        proc["cmdline"] = "[hidden]"
+        proc.pop("argv", None)
+    return result
+
+
+def render_page(payload=None, token=""):
+    offline = payload is not None
+    title = html.escape(str(payload["meta"]["serviceName"])) + " · pyxray" if offline else "pyxray"
+    if offline:
+        css = (STATIC / "studio.css").read_text("utf-8")
+        js = (STATIC / "studio.js").read_text("utf-8").replace("</script", r"<\/script")
+        style = f"<style>{css}</style>"
+        script = f'<script id="pyxray-data" type="application/json">{_safe_json_for_script(payload)}</script><script>{js}</script>'
+        policy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    else:
+        style = '<link rel="stylesheet" href="/studio.css">'
+        script = '<script src="/studio.js"></script>'
+        policy = "default-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{policy}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="session" content="{token}"><link rel="icon" href="data:,"><title>{title}</title>{style}</head>
+<body><div id="root"></div>{script}</body></html>"""
+
+
+def render_html_from_payload(payload):
+    return render_page(payload)
+
+
+def atomic_write(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False, suffix=".tmp") as file:
+        tmp = Path(file.name)
+    try:
+        tmp.write_text(text, encoding="utf-8", newline="\n")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def save_payload(payload, output_path, json_output_path=None):
+    if json_output_path and Path(output_path).resolve() == Path(json_output_path).resolve():
+        raise ValueError("Choose different HTML and JSON paths")
+    atomic_write(output_path, render_html_from_payload(payload))
+    if json_output_path:
+        atomic_write(json_output_path, _safe_json_for_script(payload))
 
 
 def generate_html_report(
-    snapshots: List[Snapshot],
-    output_path: str,
-    service_name: str,
-    discovery_mode: str,
-    framework: str,
-    server_type: str,
-    sample_interval_ms: int = 500,
-    sampler_backend: str = "py-spy --nonblocking --idle --subprocesses",
-    stuck_threshold_sec: float = 5.0,
-    json_output_path: Optional[str] = None,
-) -> Dict[str, Any]:
-    """Generate the standalone single-file interactive HTML report and write it atomically."""
+    snapshots,
+    output_path,
+    service_name,
+    discovery_mode,
+    framework,
+    server_type,
+    sample_interval_ms=500,
+    sampler_backend="py-spy",
+    stuck_threshold_sec=5.0,
+    json_output_path=None,
+):
     payload = serialize_report_json(
-        snapshots=snapshots,
-        service_name=service_name,
-        discovery_mode=discovery_mode,
-        framework=framework,
-        server_type=server_type,
-        sample_interval_ms=sample_interval_ms,
-        sampler_backend=sampler_backend,
-        stuck_threshold_sec=stuck_threshold_sec,
+        snapshots,
+        service_name,
+        discovery_mode,
+        framework,
+        server_type,
+        sample_interval_ms,
+        sampler_backend,
+        stuck_threshold_sec,
     )
-    html_content = render_html_from_payload(payload)
-
-    out_dir = os.path.dirname(os.path.abspath(output_path))
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
-    tmp_path = f"{output_path}.tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        f.write(html_content)
-    os.replace(tmp_path, output_path)
-
-    if json_output_path:
-        j_dir = os.path.dirname(os.path.abspath(json_output_path))
-        if j_dir:
-            os.makedirs(j_dir, exist_ok=True)
-        with open(json_output_path, "w", encoding="utf-8") as jf:
-            json.dump(payload, jf, ensure_ascii=False, separators=(",", ":"))
-
+    save_payload(payload, output_path, json_output_path)
     return payload

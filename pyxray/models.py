@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from collections import deque
-from dataclasses import dataclass, field
-from enum import IntEnum
+import platform
 import socket
 import sys
 import threading
 import time
+from collections import deque
+from dataclasses import dataclass, field
+from enum import IntEnum
+from types import MappingProxyType
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
 
@@ -40,6 +42,7 @@ class ThreadState(IntEnum):
     IDLE = 3
     SUSPECTED_STUCK = 4
     EVENT_LOOP_BLOCKED = 5
+    UNKNOWN = 6
 
 
 THREAD_STATE_LABELS: Dict[int, str] = {
@@ -49,6 +52,7 @@ THREAD_STATE_LABELS: Dict[int, str] = {
     ThreadState.IDLE: "Idle",
     ThreadState.SUSPECTED_STUCK: "Suspected Stuck",
     ThreadState.EVENT_LOOP_BLOCKED: "Event Loop Blocked",
+    ThreadState.UNKNOWN: "Unknown",
 }
 
 
@@ -62,24 +66,27 @@ class StackFrame:
     module: str = ""
 
 
-@dataclass
+@dataclass(frozen=True)
 class ThreadSample:
     pid: int
     tid: int
     name: str
     is_main: bool
     state: ThreadState
-    frames: List[StackFrame] = field(default_factory=list)
+    frames: tuple[StackFrame, ...] = ()
     active: bool = True
     os_state: str = "S"
     wchan: str = ""
+
+    def __post_init__(self):
+        object.__setattr__(self, "frames", tuple(self.frames))
 
     @property
     def key(self) -> str:
         return f"{self.pid}:{self.tid}"
 
 
-@dataclass
+@dataclass(frozen=True)
 class ProcessInfo:
     pid: int
     ppid: int
@@ -88,28 +95,40 @@ class ProcessInfo:
     cmdline: str
     framework: str = "Python"
     worker_index: Optional[int] = None
+    created: float = 0
+    argv: tuple[str, ...] = ()
 
 
-@dataclass
+@dataclass(frozen=True)
 class ProcessMetrics:
     pid: int
-    cpu_pct: float = 0.0
+    cpu_pct: Optional[float] = None
     rss_mb: float = 0.0
     num_threads: int = 1
-    open_fds: int = 0
-    tcp_conns: int = 0
+    open_fds: Optional[int] = None
+    tcp_conns: Optional[int] = None
     status: str = "S"
-    pss_mb: float = 0.0
-    uss_mb: float = 0.0
-    shared_mb: float = 0.0
+    pss_mb: Optional[float] = None
+    uss_mb: Optional[float] = None
+    shared_mb: Optional[float] = None
+    regions: tuple[tuple[str, str, float, float], ...] = ()
 
 
-@dataclass
+@dataclass(frozen=True)
 class Snapshot:
     timestamp_ms: int
     processes: Dict[int, ProcessInfo]
     metrics: Dict[int, ProcessMetrics]
     threads: Dict[str, ThreadSample]
+    elapsed_ms: float = 0
+    dropped: int = 0
+    errors: tuple[str, ...] = ()
+    sources: dict = field(default_factory=dict)
+    demo: bool = False
+
+    def __post_init__(self):
+        for key in ("processes", "metrics", "threads", "sources"):
+            object.__setattr__(self, key, MappingProxyType(dict(getattr(self, key))))
 
 
 @dataclass
@@ -124,6 +143,7 @@ class DiagnosticFinding:
     affected_thread: Optional[str] = None
     ratio_pct: float = 0.0
     sample_frame: str = ""
+    evidence: dict = field(default_factory=dict)
     i18n: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
 
@@ -255,6 +275,7 @@ def build_compact_payload(
 ) -> Dict[str, Any]:
     """Serialize snapshots + diagnostic findings + memory forensics into the interned JSON schema."""
     encoder = CompactEncoder()
+    sources = {}
 
     process_map: Dict[int, ProcessInfo] = {}
     thread_map: Dict[str, Dict[str, Any]] = {}
@@ -271,14 +292,15 @@ def build_compact_payload(
         p_metrics: Dict[str, List[Any]] = {}
         for pid, m in snap.metrics.items():
             p_metrics[str(pid)] = [
-                round(m.cpu_pct, 1),
+                round(m.cpu_pct, 1) if m.cpu_pct is not None else None,
                 round(m.rss_mb, 1),
                 int(m.num_threads),
-                int(m.open_fds),
-                int(m.tcp_conns),
+                m.open_fds,
+                m.tcp_conns,
                 m.status,
-                round(m.pss_mb if m.pss_mb > 0 else m.rss_mb, 1),
-                round(m.uss_mb if m.uss_mb > 0 else m.rss_mb, 1),
+                m.pss_mb,
+                m.uss_mb,
+                m.shared_mb,
             ]
 
         th_data: Dict[str, List[Any]] = {}
@@ -295,12 +317,20 @@ def build_compact_payload(
             dom_cat = _dominant_category(th.frames, th.state)
             th_data[key] = [int(th.state), frame_ids, dom_cat]
 
+        for src in snap.sources.values():
+            sources[src.digest] = src.text
         encoded_snaps.append(
             {
                 "t": max(0, snap.timestamp_ms - start_ms),
                 "ts": snap.timestamp_ms,
                 "p": p_metrics,
                 "th": th_data,
+                "sources": {path: src.digest for path, src in snap.sources.items()},
+                "quality": {
+                    "elapsedMs": snap.elapsed_ms,
+                    "dropped": snap.dropped,
+                    "errors": list(snap.errors),
+                },
             }
         )
 
@@ -319,9 +349,12 @@ def build_compact_payload(
     )
 
     # Encode hotspot frame IDs cleanly
+    frame_map = {
+        (encoder.strings[f[0]], encoder.strings[f[1]], f[2]): i for i, f in enumerate(encoder.frames)
+    }
     hotspots_json = [
         {
-            "frameId": h.frame_id,
+            "frameId": frame_map.get((h.file, h.func, h.line)),
             "file": h.file,
             "func": h.func,
             "line": h.line,
@@ -337,6 +370,7 @@ def build_compact_payload(
     findings_json = [
         {
             "id": f.id,
+            "evidence": f.evidence,
             "severity": f.severity,
             "category": f.category,
             "title": f.title,
@@ -355,7 +389,8 @@ def build_compact_payload(
     ratio = round(len(encoder.frames) / raw_refs, 4)
 
     return {
-        "schemaVersion": "1.0",
+        "schemaVersion": "2.0",
+        "sources": sources,
         "meta": {
             "serviceName": service_name,
             "discoveryMode": discovery_mode,
@@ -371,6 +406,17 @@ def build_compact_payload(
             "processCount": len(sorted_procs),
             "totalThreadCount": len(sorted_threads),
             "samplerBackend": sampler_backend,
+            "platform": "demo" if snapshots and snapshots[0].demo else platform.system(),
+            "demo": bool(snapshots and snapshots[0].demo),
+            "quality": {
+                "dropped": sum(s.dropped for s in snapshots),
+                "partial": sum(bool(s.errors) for s in snapshots),
+                "stackSamples": sum(any(th.frames for th in s.threads.values()) for s in snapshots),
+            },
+            "capabilities": {
+                key: any(getattr(m, key) is not None for s in snapshots for m in s.metrics.values())
+                for key in ["pss_mb", "uss_mb", "shared_mb", "open_fds", "tcp_conns"]
+            },
             "compressionStats": {
                 "rawFrameRefs": encoder.raw_frame_refs,
                 "uniqueFrames": len(encoder.frames),
@@ -387,6 +433,8 @@ def build_compact_payload(
                 "role": p.role,
                 "name": p.name,
                 "cmdline": p.cmdline,
+                "argv": list(p.argv),
+                "created": p.created,
                 "framework": p.framework,
             }
             for p in sorted_procs

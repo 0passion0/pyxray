@@ -15,6 +15,7 @@ export const THREAD_STATE_LABELS: Record<number, string> = {
   3: 'Idle',
   4: 'Suspected Stuck',
   5: 'Event Loop Blocked',
+  6: 'Unknown',
 };
 
 export function getThreadStateLabel(stateCode: number, lang: Lang = 'en'): string {
@@ -31,12 +32,20 @@ export const CATEGORY_COLORS: Record<number, string> = {
   6: '#27272A', // Idle (Graphite)
 };
 
+const decodedCache = new WeakMap<PyXrayReportPayload, Map<number, DecodedFrame>>();
 export function decodeFrame(payload: PyXrayReportPayload, frameId: number): DecodedFrame {
+  let cache = decodedCache.get(payload);
+  if (!cache) {
+    cache = new Map();
+    decodedCache.set(payload, cache);
+  }
+  const hit = cache.get(frameId);
+  if (hit) return hit;
   const tuple = payload.frames[frameId];
   if (!tuple) {
     return { id: frameId, file: '', func: '<unknown>', line: 0, category: 5, subTag: '' };
   }
-  return {
+  const frame = {
     id: frameId,
     file: payload.strings[tuple[0]] ?? '',
     func: payload.strings[tuple[1]] ?? '',
@@ -44,6 +53,8 @@ export function decodeFrame(payload: PyXrayReportPayload, frameId: number): Deco
     category: tuple[3] ?? 5,
     subTag: payload.strings[tuple[4]] ?? '',
   };
+  cache.set(frameId, frame);
+  return frame;
 }
 
 /** True for redundant Python stdlib, pip package, framework wrapper, or idle frames. */
@@ -70,7 +81,7 @@ export function pickPrimaryUserFrame(frames: DecodedFrame[]): DecodedFrame | nul
  */
 export function filterAppFocusedChain(
   callerToCallee: DecodedFrame[],
-  includeSystemLibs: boolean
+  includeSystemLibs: boolean,
 ): { frames: DecodedFrame[]; hiddenLibCount: number } {
   if (includeSystemLibs || callerToCallee.length === 0) {
     return { frames: callerToCallee, hiddenLibCount: 0 };
@@ -101,6 +112,7 @@ export function filterAppFocusedChain(
 }
 
 export function getSwimlaneCellColor(stateCode: number, dominantCategory: number): string {
+  if (stateCode === 6) return '#444c59';
   if (stateCode === 2 || stateCode === 4 || stateCode === 5) {
     return '#F43F5E';
   }
@@ -113,7 +125,7 @@ export function getSwimlaneCellColor(stateCode: number, dominantCategory: number
 export function getChangedFrameIds(
   prevSnap: CompactSnapshot | null,
   currSnap: CompactSnapshot | null,
-  threadKey: string
+  threadKey: string,
 ): Set<number> {
   const changed = new Set<number>();
   if (!prevSnap || !currSnap) return changed;
@@ -145,11 +157,11 @@ export interface FilteredThreadView {
 
 export interface FilteredProcessView {
   process: ProcessNode;
-  cpuPct: number;
+  cpuPct: number | null;
   rssMb: number;
   numThreads: number;
-  openFds: number;
-  tcpConns: number;
+  openFds: number | null;
+  tcpConns: number | null;
   status: string;
   threads: FilteredThreadView[];
 }
@@ -158,7 +170,7 @@ export function filterProcessTree(
   payload: PyXrayReportPayload,
   snapshotIndex: number,
   options: TreeFilterOptions,
-  lang: Lang = 'en'
+  lang: Lang = 'en',
 ): FilteredProcessView[] {
   const snap = payload.snapshots[snapshotIndex];
   if (!snap) return [];
@@ -188,14 +200,12 @@ export function filterProcessTree(
               f.file.toLowerCase().includes(q) ||
               f.func.toLowerCase().includes(q) ||
               f.subTag.toLowerCase().includes(q) ||
-              tSubTag(lang, f.subTag).toLowerCase().includes(q)
+              tSubTag(lang, f.subTag).toLowerCase().includes(q),
           );
         if (!hit) continue;
       }
 
-      const displayFrames = options.businessOnly
-        ? decoded.filter((f) => f.category === 0)
-        : decoded;
+      const displayFrames = options.businessOnly ? decoded.filter((f) => f.category === 0) : decoded;
 
       matchedThreads.push({
         thread: th,
@@ -237,7 +247,7 @@ export function buildFlamegraphCells(
   payload: PyXrayReportPayload,
   rootFilter = '',
   lang: Lang = 'en',
-  hideSystemLibs = true
+  hideSystemLibs = true,
 ): { cells: FlameCell[]; maxDepth: number; totalSamples: number } {
   const root: InternalFlameNode = {
     name: t(lang, 'rootCellTitle', { sec: payload.meta.durationSec }),
@@ -256,15 +266,11 @@ export function buildFlamegraphCells(
       const [stateCode, frameIds] = entry;
       if (stateCode === 3 || frameIds.length === 0) continue;
       const rawOrdered = [...frameIds].reverse().map((fid) => decodeFrame(payload, fid));
-      const ordered = hideSystemLibs
-        ? filterAppFocusedChain(rawOrdered, false).frames
-        : rawOrdered;
+      const ordered = hideSystemLibs ? filterAppFocusedChain(rawOrdered, false).frames : rawOrdered;
       if (ordered.length === 0) continue;
       if (filterLow) {
         const hit = ordered.some(
-          (f) =>
-            f.func.toLowerCase().includes(filterLow) ||
-            f.file.toLowerCase().includes(filterLow)
+          (f) => f.func.toLowerCase().includes(filterLow) || f.file.toLowerCase().includes(filterLow),
         );
         if (!hit) continue;
       }
@@ -274,7 +280,7 @@ export function buildFlamegraphCells(
       for (const fr of ordered) {
         const shortFile = fr.file.split('/').pop() || fr.file;
         const label = `${fr.func} (${shortFile}:${fr.line})`;
-        let child = cursor.children.get(label);
+        let child = cursor.children.get(String(fr.id));
         if (!child) {
           child = {
             name: label,
@@ -285,7 +291,7 @@ export function buildFlamegraphCells(
             value: 0,
             children: new Map(),
           };
-          cursor.children.set(label, child);
+          cursor.children.set(String(fr.id), child);
         }
         child.value += 1;
         cursor = child;
@@ -312,10 +318,10 @@ export function buildFlamegraphCells(
     });
     const sortedKids = Array.from(node.children.values()).sort((a, b) => b.value - a.value);
     let offset = xPct;
-    for (const child of sortedKids) {
+    for (const [childIndex, child] of sortedKids.entries()) {
       const cw = node.value > 0 ? (child.value / node.value) * wPct : 0;
       if (cw >= 0.4) {
-        walk(child, depth + 1, offset, cw, `${pathKey}/${child.name}`);
+        walk(child, depth + 1, offset, cw, `${pathKey}/${childIndex}`);
       }
       offset += cw;
     }

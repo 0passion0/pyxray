@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import List, Tuple
 
 from pyxray.models import FrameCategory, StackFrame, ThreadState
@@ -157,6 +158,7 @@ def pick_primary_frame(frames: List[StackFrame]) -> StackFrame | None:
     return frames[0] if frames else None
 
 
+@lru_cache(maxsize=16384)
 def classify_frame(filename: str, function: str, line: int, module: str = "") -> StackFrame:
     """Categorize a single stack frame into business, framework, DB IO, Net IO, lock, idle, or stdlib."""
     norm_file = filename.replace("\\", "/")

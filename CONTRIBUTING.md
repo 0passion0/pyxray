@@ -59,7 +59,7 @@
 - `topology`：并发进程-线程-调用链拓扑图
 - `report`：单文件离线 HTML 报告模板与压缩导出
 - `ui`：React Web 诊断工作台前端
-- `server`：Express 本地后端路由
+- `server`：FastAPI 本机接口与采样会话
 - `repo`：Git 规范、文档、CI 与仓库配置
 
 ### 提交示例
@@ -92,8 +92,8 @@ bash scripts/install-git-hooks.sh
 评审任何 PR 时，以下 4 条为**一票否决项**：
 
 1. **零侵入红线**：严禁向目标业务进程注入代码、挂载 `sys.settrace` 或调用会暂停进程的 `gdb`。
-2. **零 CDN 离线报告红线**：`pyxray/report/template.py` 生成的离线 HTML 不得包含任何外部 `http://` 或 `https://` 资源引用，内嵌 JSON 必须转义 `<`, `>`, `&`, `\u2028`, `\u2029`。
-3. **命令执行安全红线**：后端与采集器调用子进程必须使用参数数组（`execFile` / `subprocess.run([...])`），严禁 `shell=True` 与未校验路径拼接。
+2. **零 CDN 离线报告红线**：`pyxray/report/generator.py` 生成的离线 HTML 不得包含任何外部 `http://` 或 `https://` 资源引用，内嵌 JSON 必须转义 `<`, `>`, `&`, `\u2028`, `\u2029`。
+3. **命令执行安全红线**：后端与采集器调用子进程必须使用参数数组（`subprocess.run([...])`），严禁 `shell=True` 与未校验路径拼接。
 4. **敏感信息红线**：严禁提交 `.env`、密钥、生产业务真实业务堆栈导出文件或个人临时日志。
 
 ---
@@ -103,10 +103,14 @@ bash scripts/install-git-hooks.sh
 1. 从最新主干拉取特性分支并保持提交粒度清晰（建议合入前使用 `git rebase` 整理零碎提交）。
 2. 本地执行完整验证并全部通过：
    ```bash
-   python3 -m unittest discover -s tests -v
-   npx --yes tsx --test src/utils/replayEngine.test.ts
+   python -m pip install -e '.[test,browser]'
+   npm ci
+   npm test
    npm run lint
    npm run build
+   python -m unittest discover -s tests -v
+   python -m pyxray.demo_presets
+   python scripts/check_studio.py --channel chrome
    ```
 3. 按 PR 模板填写改动背景、验证结果与截图（涉及 UI 改动时必须附带截图）。
 4. 至少获得 1 位维护者 Review Approve 且 CI 全绿后，使用 **Squash and merge** 合并入主分支。

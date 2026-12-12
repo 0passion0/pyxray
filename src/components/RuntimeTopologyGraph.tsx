@@ -30,7 +30,7 @@ interface RuntimeTopologyGraphProps {
   payload: PyXrayReportPayload;
   currentIndex: number;
   selectedThreadKey: string | null;
-  onSelectThread: (threadKey: string) => void;
+  onSelectThread: (threadKey: string,frameId?:number) => void;
   onOpenMemory?: () => void;
 }
 
@@ -99,7 +99,7 @@ export function RuntimeTopologyGraph({
 
   // Pan & Zoom camera transform state
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 1200, h: 560 });
+  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [transform, setTransform] = useState<ViewportTransform>({ x: 0, y: 0, scale: 1 });
   const [isPanning, setIsPanning] = useState<boolean>(false);
   const panStateRef = useRef<{
@@ -375,7 +375,7 @@ export function RuntimeTopologyGraph({
   // Auto-fit when report, filter, compact mode, idle toggle, or fullscreen changes
   // (intentionally NOT on currentIndex changes so users stay zoomed on their target while replaying!)
   useEffect(() => {
-    const key = `${payload.meta.serviceName}|${payload.processes.length}|${filterMode}|${showIdleThreads}|${compactChains}|${showSystemLibs}|${isFullscreen}`;
+    const key = `${payload.meta.serviceName}|${payload.processes.length}|${filterMode}|${showIdleThreads}|${compactChains}|${showSystemLibs}|${isFullscreen}|${viewportSize.w}|${viewportSize.h}`;
     if (viewportSize.w <= 0 || viewportSize.h <= 0) return;
     if (hasAutoFittedKeyRef.current !== key) {
       hasAutoFittedKeyRef.current = key;
@@ -609,7 +609,7 @@ export function RuntimeTopologyGraph({
             <option value="">{t('topoAllProcsJump')}</option>
             {model.processes.map((p, idx) => (
               <option key={p.pid} value={p.pid}>
-                {p.role === 'Master' ? 'M' : `P${idx}`} · [{p.role}] PID {p.pid} ({p.cpuPct.toFixed(0)}% CPU · {p.pssMb.toFixed(0)}M)
+                {p.role === 'Master' ? 'M' : `P${idx}`} · [{p.role}] PID {p.pid} ({p.cpuPct?.toFixed(0) ?? '—'}% CPU · {p.pssMb?.toFixed(0) ?? '—'}M)
               </option>
             ))}
           </select>
@@ -964,8 +964,8 @@ export function RuntimeTopologyGraph({
                 const p = pp.proc;
                 const accent = procSeverityAccent(p.severity);
                 const isSelected = selectedPid === p.pid || focusedInfo?.proc.pid === p.pid;
-                const cpuBarW = Math.min(100, Math.max(2, p.cpuPct));
-                const memRatio = p.rssMb > 0 ? Math.min(100, Math.max(8, (p.pssMb / p.rssMb) * 100)) : 50;
+                const cpuBarW = Math.min(100, Math.max(0, p.cpuPct ?? 0));
+                const memRatio = p.rssMb > 0 && p.pssMb != null ? Math.min(100, (p.pssMb / p.rssMb) * 100) : 0;
                 const labelTag = p.role === 'Master' ? 'M' : `P${pIdx}`;
 
                 return (
@@ -988,7 +988,7 @@ export function RuntimeTopologyGraph({
                       setHoverPreview({
                         kind: 'process',
                         title: `[${p.role}] PID ${p.pid}`,
-                        subtitle: `CPU ${p.cpuPct.toFixed(1)}% · PSS ${p.pssMb.toFixed(1)} MB · RSS ${p.rssMb.toFixed(1)} MB`,
+                        subtitle: `CPU ${p.cpuPct?.toFixed(1) ?? '—'}% · PSS ${p.pssMb?.toFixed(1) ?? '—'} MB · RSS ${p.rssMb.toFixed(1)} MB`,
                         detail: `${p.statusSummary} — ${p.cmdline}`,
                         accent,
                       })
@@ -1070,12 +1070,12 @@ export function RuntimeTopologyGraph({
                     <text
                       x={pp.x + 44}
                       y={pp.y + 64}
-                      fill={p.cpuPct >= 60 ? '#FB7185' : '#F4F4F5'}
+                      fill={(p.cpuPct ?? 0) >= 60 ? '#FB7185' : '#F4F4F5'}
                       fontSize={10.5}
                       fontWeight={600}
                       fontFamily="JetBrains Mono, monospace"
                     >
-                      {p.cpuPct.toFixed(1)}%
+                      {p.cpuPct?.toFixed(1) ?? '—'}%
                     </text>
                     <rect
                       x={pp.x + 92}
@@ -1091,7 +1091,7 @@ export function RuntimeTopologyGraph({
                       width={((pp.w - 106) * cpuBarW) / 100}
                       height={5.5}
                       rx={2.75}
-                      fill={p.cpuPct >= 60 ? '#F43F5E' : '#10B981'}
+                      fill={(p.cpuPct ?? 0) >= 60 ? '#F43F5E' : '#10B981'}
                     />
 
                     {/* PSS / RSS telemetry bar */}
@@ -1112,7 +1112,7 @@ export function RuntimeTopologyGraph({
                       fontWeight={600}
                       fontFamily="JetBrains Mono, monospace"
                     >
-                      {p.pssMb.toFixed(0)}M
+                      {p.pssMb?.toFixed(0) ?? '—'}M
                     </text>
                     <rect
                       x={pp.x + 92}
@@ -1146,7 +1146,7 @@ export function RuntimeTopologyGraph({
                       fontSize={10}
                       fontFamily="JetBrains Mono, monospace"
                     >
-                      {t('topoProcMetrics', { th: p.numThreads, fd: p.openFds, tcp: p.tcpConns })}
+                      {t('topoProcMetrics', { th: p.numThreads, fd: p.openFds ?? '—', tcp: p.tcpConns ?? '—' }).replace('FD', payload.meta.platform === 'Windows' ? 'Handles' : 'FD')}
                     </text>
                     {p.memDeltaMb >= 4 && (
                       <text
@@ -1281,7 +1281,7 @@ export function RuntimeTopologyGraph({
                               if (panStateRef.current.moved) return;
                               e.stopPropagation();
                               setSelectedPid(th.pid);
-                              onSelectThread(th.key);
+                              onSelectThread(th.key,fr.id);
                             }}
                             onMouseEnter={() =>
                               setHoverPreview({
@@ -1462,7 +1462,7 @@ export function RuntimeTopologyGraph({
         </div>
 
         {/* Bottom-Right Interactive Radar Minimap */}
-        {layout.placedProcs.length > 0 && (
+        {layout.placedProcs.length > 0 && viewportSize.h > 360 && viewportSize.w > 620 && (
           <div
             data-topo-hud="true"
             data-testid="topology-minimap"
@@ -1580,11 +1580,11 @@ export function RuntimeTopologyGraph({
 
           <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums text-[11.5px] shrink-0">
             <span className="text-zinc-400">
-              CPU <strong className="text-zinc-100">{focusedInfo.proc.cpuPct.toFixed(1)}%</strong>
+              CPU <strong className="text-zinc-100">{focusedInfo.proc.cpuPct?.toFixed(1) ?? '—'}%</strong>
             </span>
             <span className="text-zinc-400">
               {t('topoRealPss')}{' '}
-              <strong className="text-emerald-400">{focusedInfo.proc.pssMb.toFixed(1)} MB</strong>
+              <strong className="text-emerald-400">{focusedInfo.proc.pssMb?.toFixed(1) ?? '—'} MB</strong>
             </span>
             <span className="text-zinc-400">
               {t('topoApparentRss')}{' '}

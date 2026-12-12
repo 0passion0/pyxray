@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import fnmatch
 import re
 import shutil
 import subprocess
+from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 
 from pyxray.discovery.procfs import (
@@ -43,8 +43,8 @@ def _default_run_cmd(args: List[str]) -> Tuple[int, str, str]:
             check=False,
         )
         return res.returncode, res.stdout, res.stderr
-    except OSError as exc:
-        return 127, "", str(exc)
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        return 127, "", "Service manager unavailable"
 
 
 def parse_supervisorctl_status(output: str) -> List[SupervisorEntry]:
@@ -101,7 +101,7 @@ def discover_supervisor_program(
 
     rc, stdout, stderr = run_cmd(["supervisorctl", "status"])
     if rc != 0 and not stdout.strip():
-        raise RuntimeError(f"调用 supervisorctl status 失败: {stderr.strip() or stdout.strip()}")
+        raise RuntimeError(f"调用 supervisorctl status 失败: exit {rc}")
 
     entries = parse_supervisorctl_status(stdout)
     matched = match_supervisor_entries(entries, program_name)
@@ -156,9 +156,7 @@ def list_supervisor_python_services(
         tree = build_process_tree(pids, all_procs=procs)
         main_pid = pids[0]
         rp = procs[main_pid]
-        fw, server = detect_framework_and_server(
-            rp.cmdline, [p.cmdline for p in tree.values()]
-        )
+        fw, server = detect_framework_and_server(rp.cmdline, [p.cmdline for p in tree.values()])
         results.append(
             {
                 "source": "supervisor",

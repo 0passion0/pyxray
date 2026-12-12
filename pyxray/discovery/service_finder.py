@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import os
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set
 
 from pyxray.discovery.procfs import (
@@ -35,10 +35,12 @@ class DiscoveredService:
     server_type: str
     cmdline: str
     pids: List[int] = field(default_factory=list)
+    created: float = 0
 
     def to_dict(self) -> Dict[str, object]:
         return {
             "source": self.source,
+            "created": self.created,
             "serviceName": self.service_name,
             "mainPid": self.main_pid,
             "childCount": self.child_count,
@@ -61,14 +63,14 @@ class TargetResolution:
 
 
 def _derive_standalone_name(cmdline: str, pid: int) -> str:
-    tokens = cmdline.split()
+    tokens = cmdline.split()[1:]
     for tok in tokens:
         if tok.endswith(".py"):
             return os.path.basename(tok)
-        if ":" in tok and not tok.startswith("-") and not tok.startswith("/"):
+        if ":" in tok and all(part.replace(".", "").isidentifier() for part in tok.split(":")):
             return tok
-    if len(tokens) >= 3 and tokens[1] == "-m":
-        return tokens[2]
+    if len(tokens) >= 2 and tokens[0] == "-m":
+        return tokens[1]
     return f"python-{pid}"
 
 
@@ -80,11 +82,50 @@ def discover_all_services(
     procs = all_procs if all_procs is not None else scan_all_processes()
     my_pid = os.getpid()
 
+    # A Python launcher may own both this sampler and unrelated application
+    # processes. Exclude our ancestors before grouping the remaining roots.
+    ancestors = set()
+    if not include_self:
+        pid = my_pid
+        while pid in procs and pid not in ancestors:
+            ancestors.add(pid)
+            pid = procs[pid].ppid
+
     results: List[DiscoveredService] = []
     claimed_pids: Set[int] = set()
 
+    if os.name == "nt":
+        from .procfs import psutil
+
+        if psutil:
+            for service in psutil.win_service_iter():
+                try:
+                    pid = service.pid()
+                    if pid not in procs or pid in ancestors:
+                        continue
+                    rp = procs[pid]
+                    if not is_python_cmdline(rp.cmdline, rp.name):
+                        continue
+                    tree = build_process_tree([pid], all_procs=procs)
+                    fw, srv = detect_framework_and_server(rp.cmdline)
+                    results.append(
+                        DiscoveredService(
+                            "windows",
+                            service.name(),
+                            pid,
+                            len(tree) - 1,
+                            len(tree),
+                            fw,
+                            srv,
+                            rp.cmdline,
+                            sorted(tree),
+                        )
+                    )
+                    claimed_pids.update(tree)
+                except (psutil.Error, OSError):
+                    continue
     # 1. Systemd Python services
-    for item in list_systemd_python_services(all_procs=procs):
+    for item in list_systemd_python_services(all_procs=procs) if os.name != "nt" else ():
         pids = list(item["pids"])  # type: ignore[arg-type]
         if not include_self and my_pid in pids:
             continue
@@ -104,7 +145,7 @@ def discover_all_services(
         )
 
     # 2. Supervisor Python services
-    for item in list_supervisor_python_services(all_procs=procs):
+    for item in list_supervisor_python_services(all_procs=procs) if os.name != "nt" else ():
         pids = list(item["pids"])  # type: ignore[arg-type]
         if not include_self and my_pid in pids:
             continue
@@ -131,26 +172,23 @@ def discover_all_services(
         for pid, rp in procs.items()
         if is_python_cmdline(rp.cmdline, rp.name)
         and pid not in claimed_pids
-        and (include_self or pid != my_pid)
-        and "pyxray" not in rp.cmdline
+        and pid not in ancestors
+        and " -m pyxray " not in rp.cmdline
+        and "pyxray.exe " not in rp.cmdline
     }
 
-    root_candidates = [
-        pid
-        for pid in sorted(python_pids)
-        if procs[pid].ppid not in python_pids
-    ]
+    root_candidates = [pid for pid in sorted(python_pids) if procs[pid].ppid not in python_pids]
 
     for root_pid in root_candidates:
         if root_pid in claimed_pids:
             continue
         tree = build_process_tree([root_pid], all_procs=procs)
         pids = sorted(tree.keys())
+        if not include_self and my_pid in pids:
+            continue
         claimed_pids.update(pids)
         rp = procs[root_pid]
-        fw, server = detect_framework_and_server(
-            rp.cmdline, [p.cmdline for p in tree.values()]
-        )
+        fw, server = detect_framework_and_server(rp.cmdline, [p.cmdline for p in tree.values()])
         results.append(
             DiscoveredService(
                 source="standalone",
@@ -165,6 +203,9 @@ def discover_all_services(
             )
         )
 
+    for service in results:
+        if service.main_pid in procs:
+            service.created = procs[service.main_pid].created
     return results
 
 
@@ -176,14 +217,14 @@ def resolve_target(
     all_procs: Optional[Dict[int, RawProcess]] = None,
 ) -> TargetResolution:
     """Resolve CLI target arguments into a unified Master -> Worker -> Subprocess tree."""
-    procs = all_procs if all_procs is not None else scan_all_processes()
+    procs = all_procs if all_procs is not None else scan_all_processes(pid)
 
+    if os.name == "nt" and (systemd or supervisor):
+        raise RuntimeError("systemd / Supervisor require Linux. Use --pid or --match.")
     if systemd:
         unit, tree = discover_systemd_service(systemd, all_procs=procs)
         main_pid = unit.main_pid if unit.main_pid in tree else sorted(tree.keys())[0]
-        fw, srv = detect_framework_and_server(
-            tree[main_pid].cmdline, [p.cmdline for p in tree.values()]
-        )
+        fw, srv = detect_framework_and_server(tree[main_pid].cmdline, [p.cmdline for p in tree.values()])
         return TargetResolution(
             service_name=unit.service_name,
             discovery_mode="systemd",
@@ -196,9 +237,7 @@ def resolve_target(
     if supervisor:
         entries, tree = discover_supervisor_program(supervisor, all_procs=procs)
         main_pid = entries[0].pid if entries and entries[0].pid in tree else sorted(tree.keys())[0]
-        fw, srv = detect_framework_and_server(
-            tree[main_pid].cmdline, [p.cmdline for p in tree.values()]
-        )
+        fw, srv = detect_framework_and_server(tree[main_pid].cmdline, [p.cmdline for p in tree.values()])
         return TargetResolution(
             service_name=supervisor,
             discovery_mode="supervisor",
@@ -210,11 +249,11 @@ def resolve_target(
 
     if pid is not None:
         if pid not in procs:
-            raise RuntimeError(f"未找到 PID={pid} 的运行中进程，请确认进程是否存在或权限是否足够。")
+            raise RuntimeError(
+                f"PID {pid} unavailable. Check permissions or process status. / 未找到进程，请检查权限及运行状态。"
+            )
         tree = build_process_tree([pid], all_procs=procs)
-        fw, srv = detect_framework_and_server(
-            tree[pid].cmdline, [p.cmdline for p in tree.values()]
-        )
+        fw, srv = detect_framework_and_server(tree[pid].cmdline, [p.cmdline for p in tree.values()])
         return TargetResolution(
             service_name=_derive_standalone_name(tree[pid].cmdline, pid),
             discovery_mode="pid",
@@ -231,18 +270,18 @@ def resolve_target(
             p
             for p, rp in sorted(procs.items())
             if p != my_pid
-            and "pyxray" not in rp.cmdline
+            and is_python_cmdline(rp.cmdline, rp.name)
+            and " -m pyxray " not in rp.cmdline
+            and "pyxray.exe " not in rp.cmdline
             and (low in rp.cmdline.lower() or low in rp.name.lower())
         ]
         if not matched_pids:
-            raise RuntimeError(f"未匹配到命令行包含 '{match}' 的运行中进程。")
+            raise RuntimeError("No matching Python process / 没有匹配的 Python 进程")
         matched_set = set(matched_pids)
         roots = [p for p in matched_pids if procs[p].ppid not in matched_set] or [matched_pids[0]]
         tree = build_process_tree(roots, all_procs=procs)
         main_pid = roots[0]
-        fw, srv = detect_framework_and_server(
-            tree[main_pid].cmdline, [p.cmdline for p in tree.values()]
-        )
+        fw, srv = detect_framework_and_server(tree[main_pid].cmdline, [p.cmdline for p in tree.values()])
         return TargetResolution(
             service_name=match,
             discovery_mode="match",

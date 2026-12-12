@@ -33,13 +33,13 @@ export interface TopologyProcessNode {
   ppid: number;
   role: string;
   cmdline: string;
-  cpuPct: number;
+  cpuPct: number | null;
   rssMb: number;
-  pssMb: number;
-  ussMb: number;
+  pssMb: number | null;
+  ussMb: number | null;
   numThreads: number;
-  openFds: number;
-  tcpConns: number;
+  openFds: number | null;
+  tcpConns: number | null;
   memDeltaMb: number;
   memPatternCode: string;
   memPatternLabel: string;
@@ -55,11 +55,8 @@ export interface TopologyModel {
 }
 
 /** Generate a clear plain-language live activity narration from thread state & top frames. */
-export function describeThreadActivity(
-  state: number,
-  frames: DecodedFrame[],
-  lang: Lang = 'en'
-): string {
+export function describeThreadActivity(state: number, frames: DecodedFrame[], lang: Lang = 'en'): string {
+  if (state === 6 || !frames.length) return tStateLabel(lang, state);
   const top = frames[0];
   const biz = frames.find((f) => f.category === 0);
   const topFn = top ? `${top.func}()` : '';
@@ -108,7 +105,7 @@ export function buildTopologyModel(
   payload: PyXrayReportPayload,
   snapshotIndex: number,
   lang: Lang = 'en',
-  showSystemLibs: boolean = false
+  showSystemLibs: boolean = false,
 ): TopologyModel {
   const snap = payload.snapshots[snapshotIndex];
   const prevSnap = snapshotIndex > 0 ? payload.snapshots[snapshotIndex - 1] : null;
@@ -116,129 +113,131 @@ export function buildTopologyModel(
     return { timestampMs: 0, elapsedMs: 0, processes: [] };
   }
 
-  const memByPid = new Map<number, (NonNullable<PyXrayReportPayload['memory']>['processes'])[number]>();
+  const memByPid = new Map<number, NonNullable<PyXrayReportPayload['memory']>['processes'][number]>();
   for (const mp of payload.memory?.processes ?? []) {
     memByPid.set(mp.pid, mp);
   }
 
-  const processes: TopologyProcessNode[] = payload.processes.map((proc) => {
-    const pm = snap.p[String(proc.pid)] ?? [0, 0, 0, 0, 0, 'S'];
-    const memRow = memByPid.get(proc.pid);
-    const rssMb = pm[1] ?? 0;
-    const pssMb = pm[6] != null && pm[6] > 0 ? pm[6] : (memRow?.pssMb ?? rssMb);
-    const ussMb = pm[7] != null && pm[7] > 0 ? pm[7] : (memRow?.ussMb ?? rssMb);
+  const processes: TopologyProcessNode[] = payload.processes
+    .filter((p) => snap.p[String(p.pid)])
+    .map((proc) => {
+      const pm = snap.p[String(proc.pid)] ?? [0, 0, 0, 0, 0, 'S'];
+      const memRow = memByPid.get(proc.pid);
+      const rssMb = pm[1] ?? 0;
+      const pssMb = pm[6] ?? null;
+      const ussMb = pm[7] ?? null;
 
-    const procThreads = payload.threads
-      .filter((th) => th.pid === proc.pid)
-      .map((th) => {
-        const entry = snap.th[th.key];
-        const state = entry ? entry[0] : 3;
-        const frameIds = entry ? entry[1] : [];
-        const domCat = entry ? entry[2] : 6;
-        const decoded = frameIds.map((id) => decodeFrame(payload, id));
+      const procThreads = payload.threads
+        .filter((th) => th.pid === proc.pid && snap.th[th.key])
+        .map((th) => {
+          const entry = snap.th[th.key];
+          const state = entry ? entry[0] : 3;
+          const frameIds = entry ? entry[1] : [];
+          const domCat = entry ? entry[2] : 6;
+          const decoded = frameIds.map((id) => decodeFrame(payload, id));
 
-        const prevEntry = prevSnap?.th[th.key];
-        const prevIds = new Set(prevEntry ? prevEntry[1] : []);
+          const prevEntry = prevSnap?.th[th.key];
+          const prevIds = new Set(prevEntry ? prevEntry[1] : []);
 
-        // Detect self-looping (idle event loop / queue wait / repeated identical blocking stack)
-        const sameTopAsPrev =
-          !!prevEntry &&
-          prevEntry[1]?.length > 0 &&
-          frameIds.length > 0 &&
-          prevEntry[1][0] === frameIds[0] &&
-          prevEntry[0] === state;
-        const isLooping = state === 3 || state === 4 || state === 5 || state === 2 || sameTopAsPrev;
-        const loopLabel = tLoopLabel(lang, state);
+          // Detect self-looping (idle event loop / queue wait / repeated identical blocking stack)
+          const sameTopAsPrev =
+            !!prevEntry &&
+            prevEntry[1]?.length > 0 &&
+            frameIds.length > 0 &&
+            prevEntry[1][0] === frameIds[0] &&
+            prevEntry[0] === state;
+          const isLooping = state === 3 || state === 4 || state === 5 || state === 2 || sameTopAsPrev;
+          const loopLabel = tLoopLabel(lang, state);
 
-        // Build top-down call chain (caller -> callee): prioritize user business code + direct cause leaf,
-        // collapsing redundant Python system/pip/framework boilerplate unless showSystemLibs is enabled.
-        const callerToCallee = decoded.slice().reverse();
-        let selectedFrames: DecodedFrame[];
-        let hiddenLibFrames = 0;
+          // Build top-down call chain (caller -> callee): prioritize user business code + direct cause leaf,
+          // collapsing redundant Python system/pip/framework boilerplate unless showSystemLibs is enabled.
+          const callerToCallee = decoded.slice().reverse();
+          let selectedFrames: DecodedFrame[];
+          let hiddenLibFrames = 0;
 
-        if (state === 3) {
-          selectedFrames = callerToCallee.slice(-1);
-          hiddenLibFrames = Math.max(0, callerToCallee.length - selectedFrames.length);
-        } else if (showSystemLibs) {
-          selectedFrames = callerToCallee.slice(-6);
-          hiddenLibFrames = Math.max(0, callerToCallee.length - selectedFrames.length);
-        } else {
-          const filtered = filterAppFocusedChain(callerToCallee, false);
-          selectedFrames = filtered.frames.slice(-4);
-          hiddenLibFrames = Math.max(0, callerToCallee.length - selectedFrames.length);
-        }
+          if (state === 3) {
+            selectedFrames = callerToCallee.slice(-1);
+            hiddenLibFrames = Math.max(0, callerToCallee.length - selectedFrames.length);
+          } else if (showSystemLibs) {
+            selectedFrames = callerToCallee.slice(-6);
+            hiddenLibFrames = Math.max(0, callerToCallee.length - selectedFrames.length);
+          } else {
+            const filtered = filterAppFocusedChain(callerToCallee, false);
+            selectedFrames = filtered.frames.slice(-4);
+            hiddenLibFrames = Math.max(0, callerToCallee.length - selectedFrames.length);
+          }
 
-        const chain: TopologyStackStep[] = selectedFrames.map((frame, i) => ({
-          frame,
-          depth: i,
-          changed: !!prevSnap && !prevIds.has(frame.id),
-        }));
+          const chain: TopologyStackStep[] = selectedFrames.map((frame, i) => ({
+            frame,
+            depth: i,
+            changed: !!prevSnap && !prevIds.has(frame.id),
+          }));
 
-        const primary = pickPrimaryUserFrame(decoded);
-        const shortFile = primary ? primary.file.split('/').slice(-2).join('/') : '';
+          const primary = pickPrimaryUserFrame(decoded);
+          const shortFile = primary ? primary.file.split('/').slice(-2).join('/') : '';
 
-        return {
-          key: th.key,
-          pid: th.pid,
-          tid: th.tid,
-          name: th.name,
-          isMain: th.isMain,
-          state,
-          stateLabel: tStateLabel(lang, state),
-          dominantCat: domCat,
-          whatDoing: describeThreadActivity(state, decoded, lang),
-          isLooping,
-          loopLabel,
-          topFunc: primary ? `${primary.func}()` : t(lang, 'idleShort'),
-          topLocation: primary ? `${shortFile}:${primary.line}` : '',
-          chain,
-          hiddenLibFrames,
-          totalFrames: decoded.length,
-          allFrames: decoded,
-        };
-      });
+          return {
+            key: th.key,
+            pid: th.pid,
+            tid: th.tid,
+            name: th.name,
+            isMain: th.isMain,
+            state,
+            stateLabel: tStateLabel(lang, state),
+            dominantCat: domCat,
+            whatDoing: describeThreadActivity(state, decoded, lang),
+            isLooping,
+            loopLabel,
+            topFunc: primary ? `${primary.func}()` : tStateLabel(lang, state),
+            topLocation: primary ? `${shortFile}:${primary.line}` : '',
+            chain,
+            hiddenLibFrames,
+            totalFrames: decoded.length,
+            allFrames: decoded,
+          };
+        });
 
-    const hasCrit = procThreads.some((th) => th.state === 5 || th.state === 4 || th.state === 2);
-    const hasIo = procThreads.some((th) => th.state === 1);
-    const hasActive = procThreads.some((th) => th.state !== 3);
-    const severity: TopologyProcessNode['severity'] = hasCrit
-      ? 'critical'
-      : hasIo
-        ? 'warning'
-        : hasActive
-          ? 'active'
-          : 'idle';
+      const hasCrit = procThreads.some((th) => th.state === 5 || th.state === 4 || th.state === 2);
+      const hasIo = procThreads.some((th) => th.state === 1);
+      const hasActive = procThreads.some((th) => th.state !== 3 && th.state !== 6);
+      const severity: TopologyProcessNode['severity'] = hasCrit
+        ? 'critical'
+        : hasIo
+          ? 'warning'
+          : hasActive
+            ? 'active'
+            : 'idle';
 
-    const leadThread =
-      procThreads.find((th) => th.state === 5 || th.state === 4 || th.state === 2) ??
-      procThreads.find((th) => th.state !== 3) ??
-      procThreads[0];
+      const leadThread =
+        procThreads.find((th) => th.state === 5 || th.state === 4 || th.state === 2) ??
+        procThreads.find((th) => th.state !== 3) ??
+        procThreads[0];
 
-    const memPatternCode = memRow?.patternCode ?? 'healthy';
-    const memPatternLabel = memRow
-      ? pickText(lang, memRow, 'patternLabel', tMemPattern(lang, memPatternCode))
-      : tMemPattern(lang, 'healthy');
+      const memPatternCode = memRow?.patternCode ?? 'healthy';
+      const memPatternLabel = memRow
+        ? pickText(lang, memRow, 'patternLabel', tMemPattern(lang, memPatternCode))
+        : tMemPattern(lang, 'healthy');
 
-    return {
-      pid: proc.pid,
-      ppid: proc.ppid,
-      role: proc.role,
-      cmdline: proc.cmdline,
-      cpuPct: pm[0] ?? 0,
-      rssMb,
-      pssMb,
-      ussMb,
-      numThreads: pm[2] ?? procThreads.length,
-      openFds: pm[3] ?? 0,
-      tcpConns: pm[4] ?? 0,
-      memDeltaMb: memRow?.deltaMb ?? 0,
-      memPatternCode,
-      memPatternLabel,
-      statusSummary: leadThread ? leadThread.whatDoing : t(lang, 'procIdleSummary'),
-      severity,
-      threads: procThreads,
-    };
-  });
+      return {
+        pid: proc.pid,
+        ppid: proc.ppid,
+        role: proc.role,
+        cmdline: proc.cmdline,
+        cpuPct: pm[0] ?? null,
+        rssMb,
+        pssMb,
+        ussMb,
+        numThreads: pm[2] ?? procThreads.length,
+        openFds: pm[3],
+        tcpConns: pm[4],
+        memDeltaMb: memRow?.deltaMb ?? 0,
+        memPatternCode,
+        memPatternLabel,
+        statusSummary: leadThread ? leadThread.whatDoing : t(lang, 'procIdleSummary'),
+        severity,
+        threads: procThreads,
+      };
+    });
 
   return {
     timestampMs: snap.ts,
